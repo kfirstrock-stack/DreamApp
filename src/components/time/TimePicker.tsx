@@ -2,11 +2,12 @@
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
+import { BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/Icon';
 import { TimeWheel } from '@/components/time/TimeWheel';
+import { WebTimeField } from '@/components/time/WebTimeField';
 import { SheetGrab } from '@/components/ui/SheetGrab';
 import { Text } from '@/components/ui/Text';
 import { D, F, SHEET_SPRING } from '@/lib/design';
@@ -46,10 +47,7 @@ export function TimePicker({ draft, onDone, onCancel }: { draft: Pick<Draft, 'ur
     const s = slotRef.current;
     const at = new Date(day.getFullYear(), day.getMonth(), day.getDate());
     at.setHours(Math.floor((s * SLOT) / 60), (s * SLOT) % 60, 0, 0);
-    if (at > today) {
-      const max = Math.floor((today.getHours() * 60 + today.getMinutes()) / SLOT);
-      at.setHours(Math.floor((max * SLOT) / 60), (max * SLOT) % 60, 0, 0);
-    }
+    // Сохраняем то, что видно. Тихая подмена «будущего» времени на «сейчас» давала рассинхрон.
     onDone(at);
   };
   return (
@@ -83,7 +81,11 @@ export function TimePicker({ draft, onDone, onCancel }: { draft: Pick<Draft, 'ur
         </View>
         <Text style={[styles.label, { marginTop: 24 }]}>ВРЕМЯ</Text>
         <View>
-          <TimeWheel count={96} initial={slot} slotMin={SLOT} onChange={pickSlot} item={43} size={30} band={54} />
+          {Platform.OS === 'web' ? (
+            <WebTimeField slot={slot} onChange={pickSlot} />
+          ) : (
+            <TimeWheel count={96} initial={slot} slotMin={SLOT} onChange={pickSlot} item={43} size={30} band={54} />
+          )}
         </View>
         <Text style={styles.c5Note}>Если не помните точно — укажите примерно. Совпадения ищем в окне ±15 минут.</Text>
         <Pressable onPress={done} style={({ pressed }) => [styles.button, { marginTop: 32 }, pressed && { opacity: 0.88 }]}>
