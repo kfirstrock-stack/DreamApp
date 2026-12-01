@@ -14,7 +14,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);font:17px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
 button,input{font:inherit}
-.wrap{max-width:720px;margin:0 auto;padding:0 16px calc(96px + var(--safe-b))}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px calc(130px + var(--safe-b))}
 header{padding:20px 0 8px}
 .badge{display:inline-block;font-size:13px;font-weight:600;color:var(--teal);background:var(--pale);border-radius:999px;padding:3px 10px}
 h1{font-size:28px;line-height:1.15;font-weight:700;margin:10px 0 6px;letter-spacing:-.3px}
@@ -39,7 +39,37 @@ h1{font-size:28px;line-height:1.15;font-weight:700;margin:10px 0 6px;letter-spac
 .tile .tag{position:absolute;left:4px;bottom:4px;max-width:calc(100% - 8px);background:rgba(0,0,0,.62);color:#fff;font-size:12px;border-radius:6px;padding:1px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile .new{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.7);font-size:13px;color:var(--text)}
 .empty{color:var(--muted);text-align:center;padding:30px 0}
-.fab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + var(--safe-b));z-index:500;border:0;border-radius:14px;background:var(--teal);color:#fff;font-weight:600;font-size:17px;min-height:52px;padding:0 26px;box-shadow:0 6px 18px rgba(14,124,124,.35);cursor:pointer;display:flex;gap:8px;align-items:center;max-width:calc(100% - 32px);white-space:nowrap}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:500;padding:10px 16px calc(10px + var(--safe-b));background:linear-gradient(rgba(242,242,247,0),var(--bg) 30%);display:flex;flex-direction:column;align-items:center;gap:4px}
+.fab{border:0;border-radius:16px;background:var(--teal);color:#fff;font-weight:700;font-size:20px;min-height:60px;width:100%;max-width:420px;box-shadow:0 6px 18px rgba(14,124,124,.35);cursor:pointer;display:flex;gap:10px;align-items:center;justify-content:center;white-space:nowrap}
+.dockrow{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap}
+.dockrow a,.minebtn{color:var(--teal);font-size:15px;font-weight:600;min-height:40px;display:flex;align-items:center;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.toast{position:fixed;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top,0px));z-index:2000;background:#1B1B1F;color:#fff;border-radius:12px;padding:12px 14px;font-size:15px;margin:0}
+.cam{position:fixed;inset:0;background:#000;z-index:1100;display:none}
+.cam.open{display:block}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.flash.go{animation:fl .25s ease-out}
+@keyframes fl{0%{opacity:.8}100%{opacity:0}}
+.ctop{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 10px;background:linear-gradient(rgba(0,0,0,.55),rgba(0,0,0,0))}
+.ctag{flex:1;min-height:44px;border:0;border-radius:999px;background:rgba(0,0,0,.45);color:#fff;font-size:15px;font-weight:600;padding:0 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.cbot{position:absolute;left:0;right:0;bottom:0;padding:10px 12px calc(16px + var(--safe-b));background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.7) 35%)}
+.cinfo{display:flex;justify-content:space-between;gap:8px;color:#fff;font-size:14px;text-shadow:0 1px 2px #000;margin-bottom:8px}
+.strip{display:flex;gap:6px;overflow-x:auto;min-height:0;margin-bottom:10px;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.st{position:relative;flex:none;width:64px}
+.st img{width:64px;height:64px;object-fit:cover;border-radius:8px;display:block;border:2px solid rgba(255,255,255,.7)}
+.st.up img,.st.wait img{opacity:.6}
+.st.err img{border-color:#FF6B5E}
+.sti{position:absolute;right:3px;top:3px;min-width:18px;height:18px;border-radius:9px;background:#0E7C7C;color:#fff;font-size:12px;line-height:18px;text-align:center}
+.st.up .sti,.st.wait .sti{background:rgba(0,0,0,.6)}
+.st.up .sti::after,.st.wait .sti::after{content:'…'}
+.st.err .sti{background:#C4291F}
+.sts{display:block;width:100%;margin-top:3px;border:0;border-radius:6px;background:rgba(255,255,255,.92);color:#0E4F4F;font-size:11px;font-weight:700;min-height:26px;cursor:pointer;padding:0}
+.crow{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+.shutter{width:78px;height:78px;border-radius:50%;border:5px solid #fff;background:rgba(255,255,255,.25);cursor:pointer;box-shadow:0 0 0 2px rgba(0,0,0,.3)}
+.shutter:active{background:#fff;transform:scale(.94)}
+.csave{justify-self:start;border:0;border-radius:12px;background:rgba(255,255,255,.18);color:#fff;font-size:13px;font-weight:600;min-height:44px;padding:0 10px;cursor:pointer;max-width:130px;line-height:1.2}
+.shutter:focus-visible,.csave:focus-visible,.ctag:focus-visible,.sts:focus-visible{outline:3px solid #F5A623;outline-offset:2px}
 .fab:focus-visible,.chip:focus-visible,.tile:focus-visible,.btn:focus-visible{outline:3px solid #F5A623;outline-offset:2px}
 /* sheet */
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:900;display:none;align-items:flex-end;justify-content:center}
@@ -89,7 +119,7 @@ input.t{width:100%;border:1px solid var(--border);background:#F7F7FA;border-radi
     <div class="place"><span id="place"></span><a id="maplink" target="_blank" rel="noopener">Маршрут</a></div>
   </div>
 
-  <div class="card how"><b>Как это работает.</b> Все родители снимают турнир на свои телефоны и загружают фото сюда. Отметьте, чей ребёнок на снимке, — потом можно открыть только его фото и скачать.</div>
+  <div class="card how"><b>Как это работает.</b> Нажмите «Снять» — камера откроется прямо здесь, без приложения. Каждый кадр сразу попадает в общий альбом турнира, копию можно сохранить себе. Отметьте один раз, чей ребёнок, — потом фото легко найти и скачать.</div>
 
   <div class="sec"><h2>Фото</h2><span id="count"></span></div>
   <div class="chips" id="chips" role="toolbar" aria-label="Фильтр по ребёнку"></div>
@@ -97,23 +127,43 @@ input.t{width:100%;border:1px solid var(--border);background:#F7F7FA;border-radi
   <p class="empty" id="empty" hidden>Пока нет фото. Будьте первым!</p>
 </div>
 
-<button class="fab" id="fab" type="button"><span aria-hidden="true">＋</span> Загрузить фото</button>
+<div class="dock">
+  <button class="fab" id="shoot" type="button"><span aria-hidden="true">📷</span> Снять</button>
+  <div class="dockrow"><a href="#" id="galleryLink">или загрузить из галереи</a><button type="button" id="mine" class="minebtn" hidden>Мои фото: <span id="minecount">0</span> · сохранить</button></div>
+</div>
 <input type="file" id="file" accept="image/*" multiple class="sr" aria-hidden="true" tabindex="-1">
+<p class="toast" id="toast" role="status" hidden></p>
+
+<div class="cam" id="cam" role="dialog" aria-modal="true" aria-label="Камера">
+  <video id="cvid" playsinline muted autoplay></video>
+  <div class="flash" id="flash"></div>
+  <div class="ctop">
+    <button class="ib" id="cclose" type="button" aria-label="Закрыть камеру">✕</button>
+    <button class="ctag" id="ctag" type="button" aria-label="Изменить отметку"></button>
+    <button class="ib" id="cflip" type="button" aria-label="Переключить камеру">⟲</button>
+  </div>
+  <div class="cbot">
+    <div class="cinfo"><span id="ccount"></span><span id="cgeo"></span></div>
+    <div class="strip" id="strip"></div>
+    <div class="crow"><button type="button" class="csave" id="saveall">Сохранить все мои фото</button>
+      <button class="shutter" id="shutter" type="button" aria-label="Сделать снимок"></button><span class="cspace"></span></div>
+  </div>
+</div>
 
 <div class="sheet-bg" id="sheetbg" role="dialog" aria-modal="true" aria-labelledby="sheett">
   <div class="sheet">
     <div class="grab"></div>
-    <h3 id="sheett">Загрузить фото</h3>
-    <div class="thumbs" id="thumbs"></div>
+    <h3 id="sheett">Кто снимает и кого</h3>
+    <p class="note" style="margin-top:0">Отметка добавится к каждому снимку. Её можно поменять в камере.</p>
     <label class="f" for="who">Ваше имя (необязательно)</label>
     <input class="t" id="who" maxlength="60" autocomplete="given-name" placeholder="Например, Анна">
     <label class="f" for="kid">Чей ребёнок на фото (необязательно)</label>
     <input class="t" id="kid" maxlength="60" placeholder="Например, Георгий №17" list="kids">
     <datalist id="kids"></datalist>
-    <button class="btn p" id="send" type="button">Загрузить</button>
+    <button class="btn p" id="send" type="button">Начать съёмку</button>
     <button class="btn s" id="cancel" type="button">Отмена</button>
     <p class="status" id="status" role="status"></p>
-    <p class="note">Если в фото есть координаты (GPS), они сохранятся; если нет — снимок привяжется к месту турнира. Тестовая версия: фото видят все, у кого есть ссылка.</p>
+    <p class="note">Тестовая версия: фото видят все, у кого есть ссылка. Геопозиция телефона (если разрешите) добавится к снимкам; иначе — место турнира.</p>
   </div>
 </div>
 
@@ -131,7 +181,8 @@ input.t{width:100%;border:1px solid var(--border);background:#F7F7FA;border-radi
 const SB = 'https://wmyinjftktwvjvcvclph.supabase.co';           // Глимика TEST
 const KEY = 'sb_publishable_PQdfp_Vtl76jrcII9TE1Aw_UJRhj2Bm';     // публичный (publishable) ключ
 const BUCKET = 'web-album-demo';
-const qs = new URLSearchParams(location.search);
+// Событие выбирается параметрами e/k в query или в #hash (htmlpreview занимает query под адрес файла)
+const qs = new URLSearchParams(location.hash.slice(1) || (location.search.startsWith('?http') ? '' : location.search));
 const EVENT = qs.get('e') || 'hkkbk2026dem';
 const JOIN = qs.get('k') || 'kubok-7q4m';
 const $ = id => document.getElementById(id);
@@ -198,7 +249,7 @@ function showV(){
   const p = list[vi]; if(!p) return;
   $('vimg').src = pubUrl(p.object); $('vimg').alt = p.child ? `Фото: ${p.child}` : 'Фото турнира';
   $('vpos').textContent = `${vi+1} из ${list.length}`;
-  const loc = p.loc==='exif' ? `GPS из фото: ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` : 'Место: по месту турнира';
+  const loc = p.loc==='exif' ? `GPS: ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` : 'Место: по месту турнира';
   $('vinfo').innerHTML = [p.child?`<b>${esc(p.child)}</b>`:'', p.uploader?`Загрузил(а): ${esc(p.uploader)}`:'', loc].filter(Boolean).join('<br>');
   $('vprev').disabled = vi===0; $('vnext').disabled = vi===list.length-1;
 }
@@ -220,45 +271,157 @@ $('vdl').onclick = async () => {
   const a = document.createElement('a'); a.href = pubUrl(p.object, name); a.download = name; document.body.appendChild(a); a.click(); a.remove();
 };
 
-/* upload */
-$('fab').onclick = () => $('file').click();
+/* ===== Съёмка прямо со страницы ===== */
+const LS = {get who(){return localStorage.getItem('ga_who')||''}, set who(v){localStorage.setItem('ga_who',v)},
+            get kid(){return localStorage.getItem('ga_kid')||''}, set kid(v){localStorage.setItem('ga_kid',v)}};
+let stream = null, facing = 'environment', geo = null, geoWatch = null, afterTags = null;
+const shots = [];            // снимки этой сессии: {id, blob, url, state}
+let queue = [], active = 0;
+
+function tagLine(){ const k = LS.kid, w = LS.who; return k ? (w ? `${k} · снимает ${w}` : k) : (w ? `Снимает ${w}` : 'Без отметки'); }
+function openTags(next){
+  afterTags = next || null;
+  $('who').value = LS.who; $('kid').value = LS.kid;
+  $('send').textContent = next ? 'Начать съёмку' : 'Сохранить';
+  $('status').textContent = '';
+  $('sheetbg').classList.add('open'); setTimeout(()=>$('kid').focus(), 50);
+}
+$('send').onclick = () => {
+  LS.who = $('who').value.trim(); LS.kid = $('kid').value.trim();
+  $('sheetbg').classList.remove('open'); $('ctag').textContent = tagLine();
+  const n = afterTags; afterTags = null; if (n) n();
+};
+$('cancel').onclick = () => { $('sheetbg').classList.remove('open'); afterTags = null; };
+
+function startGeo(){
+  if (geoWatch !== null || !navigator.geolocation) return;
+  geoWatch = navigator.geolocation.watchPosition(p => { geo = {lat:p.coords.latitude, lng:p.coords.longitude, acc:p.coords.accuracy}; updGeo(); },
+    () => { geo = null; updGeo(); }, {enableHighAccuracy:true, maximumAge:15000, timeout:20000});
+}
+function updGeo(){ $('cgeo').textContent = geo ? `📍 GPS ±${Math.round(geo.acc)} м` : '📍 место турнира'; }
+
+$('shoot').onclick = () => { if (!localStorage.getItem('ga_tags_set')) { localStorage.setItem('ga_tags_set','1'); openTags(openCamera); } else openCamera(); };
+$('galleryLink').onclick = e => { e.preventDefault(); $('file').removeAttribute('capture'); $('file').click(); };
+
+async function openCamera(){
+  startGeo();
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) || !window.isSecureContext) return fallbackCapture();
+  try {
+    await startStream();
+    $('cam').classList.add('open'); document.body.style.overflow='hidden';
+    $('ctag').textContent = tagLine(); updGeo(); updCounter();
+  } catch(e) { console.warn('camera', e); fallbackCapture(e); }
+}
+async function startStream(){
+  if (stream) stream.getTracks().forEach(t=>t.stop());
+  stream = await navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:facing}, width:{ideal:1920}, height:{ideal:1080}}});
+  const v = $('cvid'); v.srcObject = stream; v.style.transform = facing==='user' ? 'scaleX(-1)' : '';
+  await v.play().catch(()=>{});
+}
+function closeCamera(){
+  if (stream) stream.getTracks().forEach(t=>t.stop()); stream = null;
+  $('cam').classList.remove('open'); document.body.style.overflow='';
+  refresh();
+}
+function fallbackCapture(err){
+  const f = $('file'); f.setAttribute('capture','environment');
+  if (err) toast('Камера в браузере недоступна — откроется камера телефона');
+  f.click();
+}
+$('cclose').onclick = closeCamera;
+$('cflip').onclick = async () => { facing = facing==='environment' ? 'user' : 'environment'; try { await startStream(); } catch(e){ toast('Не удалось переключить камеру'); } };
+$('ctag').onclick = () => openTags(null);
+
+$('shutter').onclick = () => {
+  const v = $('cvid'); if (!v.videoWidth) return;
+  const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+  const g = c.getContext('2d'); if (facing==='user') { g.translate(c.width,0); g.scale(-1,1); }
+  g.drawImage(v, 0, 0);
+  $('flash').classList.remove('go'); void $('flash').offsetWidth; $('flash').classList.add('go');
+  if (navigator.vibrate) navigator.vibrate(15);
+  const meta = {lat:geo?.lat ?? null, lng:geo?.lng ?? null, taken:new Date().toISOString(), w:c.width, h:c.height, who:LS.who, kid:LS.kid};
+  c.toBlob(b => { if (b) addShot(b, meta); }, 'image/jpeg', 0.82);
+};
+
 $('file').onchange = async e => {
-  const files = [...e.target.files].slice(0, 20); e.target.value = '';
-  if(!files.length) return;
-  pending = files.map(f => ({file:f, preview:URL.createObjectURL(f)}));
-  $('thumbs').innerHTML = pending.map(p=>`<img src="${p.preview}" alt="">`).join('');
-  $('sheett').textContent = `Загрузить ${files.length} ${plural(files.length,['фото','фото','фото'])}`;
-  $('status').textContent=''; $('status').className='status';
-  $('who').value = localStorage.getItem('ga_who')||''; $('send').disabled=false;
-  window._sel = pending; pending = [];
-  $('sheetbg').classList.add('open'); $('who').focus();
-};
-$('cancel').onclick = () => { $('sheetbg').classList.remove('open'); window._sel = []; };
-$('send').onclick = async () => {
-  const sel = window._sel || []; if(!sel.length) return;
-  const who = $('who').value.trim(), kid = $('kid').value.trim();
-  localStorage.setItem('ga_who', who);
-  $('send').disabled = true; let ok = 0, fail = 0;
-  pending = sel; filter = null; render();
-  for (const [i,s] of sel.entries()) {
-    $('status').textContent = `Загружаю ${i+1} из ${sel.length}…`;
-    try {
-      const gps = await readExifGps(s.file).catch(()=>null);
-      const {blob, w, h, ext} = await toJpeg(s.file);
-      const obj = `${EVENT}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}.${ext}`;
-      const r = await fetch(`${SB}/storage/v1/object/${BUCKET}/${obj}`, {method:'POST', headers:{apikey:KEY, Authorization:`Bearer ${KEY}`, 'Content-Type': blob.type||'image/jpeg', 'x-upsert':'false'}, body: blob});
-      if(!r.ok) throw new Error('storage '+r.status);
-      await rpc('web_album_add_photo', {p_public_id:EVENT, p_key:JOIN, p_object_name:obj, p_uploader:who||null, p_child:kid||null,
-        p_lat:gps?.lat ?? null, p_lng:gps?.lng ?? null, p_taken_at:gps?.taken ?? null, p_width:w||null, p_height:h||null});
-      ok++;
-    } catch(e){ console.error(e); fail++; }
+  const files = [...e.target.files].slice(0, 30); e.target.value = '';
+  for (const f of files) {
+    const gps = await readExifGps(f).catch(()=>null);
+    const {blob, w, h} = await toJpeg(f);
+    const g = gps?.lat!=null ? gps : (geo || {});
+    addShot(blob, {lat:g.lat ?? null, lng:g.lng ?? null, taken:gps?.taken || new Date().toISOString(), w, h, who:LS.who, kid:LS.kid});
   }
-  window._sel = []; pending = [];
-  if (fail) { $('status').className='status err'; $('status').textContent = `Загружено ${ok}, не удалось ${fail}. Попробуйте ещё раз.`; $('send').disabled=false; }
-  else { $('sheetbg').classList.remove('open'); }
-  filter = kid || null;
-  data = await rpc('web_album_event', {p_public_id:EVENT, p_key:JOIN}); render(); drawMap();
+  refresh();
 };
+
+function addShot(blob, meta){
+  const s = {id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,8), blob, url: URL.createObjectURL(blob), state:'wait', meta};
+  shots.unshift(s); idbPut(s); drawStrip(); queue.push(s); pump();
+}
+function pump(){
+  while (active < 2 && queue.length) {
+    const s = queue.shift(); active++; s.state='up'; drawStrip();
+    uploadShot(s).then(()=>{ s.state='ok'; }).catch(e=>{ console.error(e); s.state='err'; })
+      .finally(()=>{ active--; drawStrip(); idbPut(s); pump(); if(!active && !queue.length && !$('cam').classList.contains('open')) refresh(); });
+  }
+}
+async function uploadShot(s){
+  const obj = `${EVENT}/${s.id}.jpg`;
+  if (!s.uploaded) {
+    const r = await fetch(`${SB}/storage/v1/object/${BUCKET}/${obj}`, {method:'POST', headers:{apikey:KEY, Authorization:`Bearer ${KEY}`, 'Content-Type':'image/jpeg', 'x-upsert':'false'}, body:s.blob});
+    if (!r.ok) throw new Error('storage ' + r.status); s.uploaded = true;
+  }
+  const m = s.meta;
+  await rpc('web_album_add_photo', {p_public_id:EVENT, p_key:JOIN, p_object_name:obj, p_uploader:m.who||null, p_child:m.kid||null,
+    p_lat:m.lat, p_lng:m.lng, p_taken_at:m.taken, p_width:m.w||null, p_height:m.h||null});
+}
+function updCounter(){
+  const ok = shots.filter(s=>s.state==='ok').length, n = shots.length, err = shots.filter(s=>s.state==='err').length;
+  $('ccount').textContent = n ? `Снято ${n} · в альбоме ${ok}` + (err ? ` · ошибка ${err}` : '') : 'Нажмите кнопку — фото сразу уйдёт в альбом';
+  $('mine').hidden = !n; $('minecount').textContent = n;
+}
+function drawStrip(){
+  const html = shots.slice(0, 12).map(s => `<div class="st ${s.state}"><img src="${s.url}" alt=""><span class="sti" aria-label="${s.state==='ok'?'в альбоме':s.state==='err'?'ошибка, нажмите для повтора':'загружается'}">${s.state==='ok'?'✓':s.state==='err'?'!':''}</span><button type="button" class="sts" data-id="${s.id}">Сохранить</button></div>`).join('');
+  $('strip').innerHTML = html; updCounter();
+}
+$('strip').addEventListener('click', e => {
+  const b = e.target.closest('.sts'); if (b) { const s = shots.find(x=>x.id===b.dataset.id); if (s) saveFiles([s]); return; }
+  const st = e.target.closest('.st.err'); if (st) { shots.filter(s=>s.state==='err').forEach(s=>{s.state='wait'; queue.push(s);}); drawStrip(); pump(); }
+});
+$('saveall').onclick = $('mine').onclick = () => saveFiles(shots.slice().reverse());
+
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+async function saveFiles(list){
+  if (!list.length) return;
+  const files = list.map((s,i) => new File([s.blob], `kubok-sochi-${s.id}.jpg`, {type:'image/jpeg'}));
+  if (navigator.canShare && navigator.share) {
+    for (let i = 0; i < files.length; i += 10) {          // iOS принимает пачки
+      const part = files.slice(i, i+10);
+      if (!navigator.canShare({files:part})) break;
+      try { await navigator.share({files:part}); if (i+10 >= files.length) return; }
+      catch(e){ if (e.name==='AbortError') return; break; }
+    }
+    if (isIOS) return;
+  }
+  for (const [i,f] of files.entries()) {                   // Android/десктоп: обычное скачивание
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name;
+    document.body.appendChild(a); a.click(); a.remove(); await new Promise(r=>setTimeout(r, 350));
+  }
+}
+let toastT; function toast(t){ const el=$('toast'); el.textContent=t; el.hidden=false; clearTimeout(toastT); toastT=setTimeout(()=>el.hidden=true, 3500); }
+async function refresh(){ try { data = await rpc('web_album_event', {p_public_id:EVENT, p_key:JOIN}); render(); drawMap(); } catch(e){} }
+
+/* IndexedDB: снимки сессии переживают перезагрузку; недогруженные догружаются */
+let dbp = null;
+function idb(){ return dbp || (dbp = new Promise((res,rej)=>{ const r = indexedDB.open('glimika-album',1); r.onupgradeneeded = () => r.result.createObjectStore('shots',{keyPath:'id'}); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); })); }
+async function idbPut(s){ try { const d = await idb(); d.transaction('shots','readwrite').objectStore('shots').put({id:s.id, blob:s.blob, meta:s.meta, state:s.state==='ok'?'ok':'wait', uploaded:!!s.uploaded, event:EVENT}); } catch(e){} }
+async function idbLoad(){
+  try { const d = await idb(); const all = await new Promise(r=>{ const q=d.transaction('shots').objectStore('shots').getAll(); q.onsuccess=()=>r(q.result||[]); q.onerror=()=>r([]); });
+    all.filter(x=>x.event===EVENT).sort((a,b)=>a.id<b.id?1:-1).forEach(x=>{ const s={...x, url:URL.createObjectURL(x.blob)}; shots.push(s); if(s.state!=='ok'){ queue.push(s);} });
+    drawStrip(); pump(); } catch(e){}
+}
+window.addEventListener('online', pump);
+idbLoad();
 
 /* JPEG через canvas: уменьшаем до 2560 px, HEIC → JPEG. Если не вышло — грузим оригинал. */
 async function toJpeg(file){
@@ -266,7 +429,7 @@ async function toJpeg(file){
   try {
     const url = URL.createObjectURL(file);
     const img = await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=url; });
-    const max = 2560, k = Math.min(1, max/Math.max(img.naturalWidth, img.naturalHeight));
+    const max = 2048, k = Math.min(1, max/Math.max(img.naturalWidth, img.naturalHeight));
     const w = Math.round(img.naturalWidth*k), h = Math.round(img.naturalHeight*k);
     const c = document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d').drawImage(img,0,0,w,h);
     const blob = await new Promise(r => c.toBlob(r,'image/jpeg',0.86)); URL.revokeObjectURL(url);
