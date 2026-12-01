@@ -18,6 +18,8 @@
   --soft:0 8px 18px rgba(23,18,13,.16);--light:0 4px 10px rgba(23,18,13,.12);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+button,a,.tile,.chip{touch-action:manipulation;cursor:pointer}
 html,body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 button,input{font:inherit;color:inherit}
 svg.i{width:22px;height:22px;flex:none;display:block}
@@ -27,7 +29,7 @@ svg.i{width:22px;height:22px;flex:none;display:block}
 .top{position:sticky;top:0;z-index:30;background:rgba(244,239,230,.9);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);padding:calc(10px + var(--st)) 16px 10px;display:flex;align-items:center;justify-content:space-between}
 .top img{height:26px;width:auto;display:block}
 .rb{width:44px;height:44px;border-radius:22px;border:0;background:var(--white);box-shadow:var(--light);display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ink)}
-.wrap{max-width:1120px;margin:0 auto;padding:0 16px calc(120px + var(--sb))}
+.wrap{max-width:1120px;margin:0 auto;padding:0 16px calc(130px + var(--sb))}
 .hero{display:grid;gap:16px;padding-top:6px}
 .eyebrow{font:500 12px/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink60);display:flex;align-items:center;gap:8px}
 .eyebrow .dot{width:8px;height:8px;border-radius:4px;background:var(--sun)}
@@ -66,7 +68,7 @@ h1{font:italic 400 34px/1.08 var(--serif);margin:8px 0 10px;letter-spacing:-.2px
 .credits{font:400 11px/1.5 var(--mono);color:var(--ink60);margin-top:18px}
 .credits a{color:var(--ink60)}
 /* нижняя панель (как TabBar приложения) */
-.dock{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--sb));z-index:40;display:flex;align-items:center;gap:6px;background:var(--ink);border-radius:32px;padding:6px;box-shadow:var(--soft);max-width:calc(100% - 24px)}
+.dock{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(22px + var(--sb));z-index:40;display:flex;align-items:center;gap:6px;background:var(--ink);border-radius:32px;padding:6px;box-shadow:var(--soft);max-width:calc(100% - 24px)}
 .dock .db{height:52px;min-width:52px;border-radius:26px;border:0;background:transparent;color:var(--paper);display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;padding:0 14px;font:600 14px var(--sans);white-space:nowrap}
 .dock .db.shoot{background:var(--sunBtn);color:#fff;font-size:17px;padding:0 26px}
 .dock .db.shoot svg.i{width:24px;height:24px}
@@ -223,6 +225,8 @@ h1{font:italic 400 34px/1.08 var(--serif);margin:8px 0 10px;letter-spacing:-.2px
     <p class="s" id="mineSub">Снято с этого телефона. Всё уже в общем альбоме — сохраните копию себе.</p>
     <button class="btn p" id="saveAll" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Сохранить все мои</button>
     <div class="mine" id="mineGrid"></div>
+    <div class="empty" id="mineEmpty" hidden><b>Пока нет ваших снимков</b>Нажмите «Снять» — кадры с этого телефона появятся здесь, и их можно будет сохранить себе.</div>
+    <button class="btn p" id="mineShoot" type="button" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><g transform="translate(2 4)"><path d="M 12.5 0 L 7.5 0 L 5 3 L 2 3 C 1.47 3 0.96 3.21 0.59 3.59 C 0.21 3.96 0 4.47 0 5 L 0 14 C 0 14.53 0.21 15.04 0.59 15.41 C 0.96 15.79 1.47 16 2 16 L 18 16 C 18.53 16 19.04 15.79 19.41 15.41 C 19.79 15.04 20 14.53 20 14 L 20 5 C 20 4.47 19.79 3.96 19.41 3.59 C 19.04 3.21 18.53 3 18 3 L 15 3 L 12.5 0 Z" fill="none" stroke="currentColor" stroke-width="1.60" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="translate(8.5 9.5)"><path d="M 7 3.5 C 7 5.43 5.43 7 3.5 7 C 1.57 7 0 5.43 0 3.5 C 0 1.57 1.57 0 3.5 0 C 5.43 0 7 1.57 7 3.5 Z" fill="none" stroke="currentColor" stroke-width="1.60" stroke-linecap="round" stroke-linejoin="round"/></g></svg>Снять</button>
     <button class="btn q" id="mineClose" type="button">Готово</button>
   </div>
 </div>
@@ -265,6 +269,9 @@ h1{font:italic 400 34px/1.08 var(--serif);margin:8px 0 10px;letter-spacing:-.2px
 </div>
 
 <script>
+// Тестовая версия: показываем ошибки на экране, чтобы их можно было прислать
+window.addEventListener('error', e => { try { const t = document.getElementById('toast'); t.textContent = 'Ошибка страницы: ' + (e.message||'') ; t.hidden = false; } catch(_){} });
+window.addEventListener('unhandledrejection', e => console.warn('unhandled', e.reason));
 const SB = 'https://wmyinjftktwvjvcvclph.supabase.co';            // Глимика TEST
 const KEY = 'sb_publishable_PQdfp_Vtl76jrcII9TE1Aw_UJRhj2Bm';      // публичный ключ (publishable)
 const BUCKET = 'web-album-demo';
@@ -533,12 +540,15 @@ $('strip').onclick = e => { const b = e.target.closest('[data-save]'); if (b) re
 $('ccount').onclick = retryErr;
 function drawMine(){
   $('mineGrid').innerHTML = shots.map(s => `<div class="m"><img src="${s.thumb}" alt=""><span class="st">${s.state==='ok'?'в альбоме':s.state==='err'?'ошибка':'загрузка'}</span><button class="mb" type="button" data-save="${s.id}">Сохранить</button></div>`).join('');
-  $('mineSub').textContent = shots.length ? `${shots.length} ${pl(shots.length,['снимок','снимка','снимков'])} с этого телефона. Всё уже в общем альбоме — сохраните копию себе.` : 'Здесь появятся кадры, снятые с этого телефона.';
-  $('saveAll').hidden = !shots.length;
+  const n = shots.length;
+  $('mineSub').hidden = !n; $('mineSub').textContent = `${n} ${pl(n,['снимок','снимка','снимков'])} с этого телефона. Всё уже в общем альбоме — сохраните копию себе.`;
+  $('saveAll').hidden = !n; $('mineEmpty').hidden = !!n; $('mineShoot').hidden = !!n || $('cam').classList.contains('open');
 }
 const openMine = () => { drawMine(); $('mineSheet').classList.add('open'); };
 $('mineBtn').onclick = openMine; $('last').onclick = openMine;
 $('mineClose').onclick = () => $('mineSheet').classList.remove('open');
+$('mineShoot').onclick = () => { $('mineSheet').classList.remove('open'); $('shoot').click(); };
+['tagSheet','mineSheet'].forEach(id => $(id).addEventListener('click', e => { if (e.target.id === id) { $(id).classList.remove('open'); if (id==='tagSheet') afterTags = null; } }));
 $('mineGrid').onclick = e => { const b = e.target.closest('[data-save]'); if (b) saveFiles(shots.filter(s=>s.id===b.dataset.save)); };
 $('saveAll').onclick = () => saveFiles(shots.slice().reverse());
 async function saveFiles(arr){
