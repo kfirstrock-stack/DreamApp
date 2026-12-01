@@ -3,11 +3,11 @@ import { useMemo, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { Text, TextInput } from '@/components/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { EventDateTimeField } from '@/components/events/EventDateTimeField';
 import { EventsHeader } from '@/components/events/EventsHeader';
 import { PillButton } from '@/components/ui/PillButton';
 import { useAuth } from '@/lib/auth';
 import { D, F } from '@/lib/design';
-import { formatLocalInput, parseLocalInput } from '@/lib/eventFormat';
 import { createEvent, type EventVisibility } from '@/lib/events';
 
 const VIS: { value: EventVisibility; label: string; hint: string }[] = [
@@ -23,7 +23,7 @@ export default function EventCreateScreen() {
     const start = new Date();
     start.setMinutes(0, 0, 0);
     const end = new Date(start.getTime() + 4 * 60 * 60 * 1000);
-    return { start: formatLocalInput(start), end: formatLocalInput(end) };
+    return { start, end };
   }, []);
   const [title, setTitle] = useState('');
   const [place, setPlace] = useState('');
@@ -37,17 +37,15 @@ export default function EventCreateScreen() {
     if (!session) return router.push('/sign-in');
     const name = title.trim();
     if (!name) return Alert.alert('Название', 'Напишите, как называется событие.');
-    const a = parseLocalInput(starts);
-    const b = parseLocalInput(ends);
-    if (!a || !b) return Alert.alert('Дата', 'Формат даты: ГГГГ-ММ-ДД ЧЧ:ММ, например 2026-12-01 19:00.');
-    if (b <= a) return Alert.alert('Дата', 'Окончание должно быть позже начала.');
+    if (ends.getTime() < starts.getTime()) return Alert.alert('Дата', 'Окончание не может быть раньше начала.');
+    if (ends.getTime() === starts.getTime()) return Alert.alert('Дата', 'Окончание должно быть позже начала.');
     setBusy(true);
     try {
       const { event } = await createEvent({
         title: name,
         place_name: place.trim() || null,
-        starts_at: a.toISOString(),
-        ends_at: b.toISOString(),
+        starts_at: starts.toISOString(),
+        ends_at: ends.toISOString(),
         visibility,
         adults_only: adultsOnly,
       });
@@ -85,11 +83,30 @@ export default function EventCreateScreen() {
             placeholderTextColor={D.ink60}
           />
 
-          <Text style={[styles.label, styles.next]}>НАЧАЛО</Text>
-          <TextInput value={starts} onChangeText={setStarts} autoCapitalize="none" style={styles.input} placeholderTextColor={D.ink60} />
-          <Text style={[styles.label, styles.next]}>ОКОНЧАНИЕ</Text>
-          <TextInput value={ends} onChangeText={setEnds} autoCapitalize="none" style={styles.input} placeholderTextColor={D.ink60} />
-          <Text style={styles.hint}>Формат: ГГГГ-ММ-ДД ЧЧ:ММ</Text>
+          <View style={styles.next}>
+            <EventDateTimeField
+              label="НАЧАЛО"
+              value={starts}
+              onChange={(d) => {
+                setStarts(d);
+                if (d.getTime() >= ends.getTime()) setEnds(new Date(d.getTime() + 60 * 60 * 1000));
+              }}
+            />
+          </View>
+          <View style={styles.next}>
+            <EventDateTimeField
+              label="ОКОНЧАНИЕ"
+              value={ends}
+              minimumDate={starts}
+              onChange={(d) => {
+                if (d.getTime() < starts.getTime()) {
+                  Alert.alert('Дата', 'Окончание не может быть раньше начала.');
+                  return;
+                }
+                setEnds(d);
+              }}
+            />
+          </View>
 
           <Text style={[styles.label, styles.next]}>КТО МОЖЕТ ВОЙТИ</Text>
           <View style={styles.chips}>
@@ -129,9 +146,8 @@ export default function EventCreateScreen() {
               trackColor={{ false: D.ink60, true: D.sunBtn }}
               thumbColor={D.white}
               ios_backgroundColor={D.ink60}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: adultsOnly }}
-              accessibilityLabel="Только для взрослых"
+              accessible={false}
+              importantForAccessibility="no"
             />
           </Pressable>
 

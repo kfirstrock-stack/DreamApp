@@ -1,3 +1,4 @@
+import { removeStoredPhoto } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import type { Photo } from '@/lib/types';
 import { newConsentToken, newJoinKey, newPublicId, saveJoinKey, sha256hex } from '@/lib/eventLinks';
@@ -67,9 +68,17 @@ export async function fetchMyEvents(): Promise<EventSummary[]> {
     .order('joined_at', { ascending: false });
   if (mErr) raise(mErr);
   const rows = memberships ?? [];
-  if (!rows.length) return [];
 
-  const ids = rows.map((r) => r.event_id);
+  // Организатор видит свои события даже если строка event_members по какой-то причине не подтянулась.
+  const { data: organized, error: oErr } = await supabase.from('events').select('id').eq('organizer_id', uid);
+  if (oErr) raise(oErr);
+
+  const roleBy = new Map(rows.map((r) => [r.event_id, r.role as 'organizer' | 'participant']));
+  for (const o of organized ?? []) roleBy.set(o.id, 'organizer');
+
+  const ids = [...new Set([...rows.map((r) => r.event_id), ...(organized ?? []).map((o) => o.id)])];
+  if (!ids.length) return [];
+
   const { data: events, error } = await supabase.from('events').select('*').in('id', ids);
   if (error) raise(error);
 
@@ -80,7 +89,6 @@ export async function fetchMyEvents(): Promise<EventSummary[]> {
   for (const m of members ?? []) memberCount.set(m.event_id, (memberCount.get(m.event_id) ?? 0) + 1);
   const photoCount = new Map<string, number>();
   for (const p of photos ?? []) photoCount.set(p.event_id, (photoCount.get(p.event_id) ?? 0) + 1);
-  const roleBy = new Map(rows.map((r) => [r.event_id, r.role as 'organizer' | 'participant']));
 
   const list = (events ?? []) as EventRow[];
   list.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
@@ -334,4 +342,12 @@ export function filterAlbum(
     });
   }
   return photos;
+}
+
+export async function deleteEventAlbumPhoto(albumPhotoId: string, storagePath?: string | null): Promise<void> {
+  // Файл — через Storage API до снятия строк: прямой DELETE FROM storage.objects запрещён,
+  // а организатор может удалить чужой файл только пока строка альбома ещё есть.
+  if (storagePath) await removeStoredPhoto(storagePath);
+  const { error } = await supabase.rpc('delete_event_album_photo', { p_album_photo_id: albumPhotoId });
+  if (error) raise(error);
 }

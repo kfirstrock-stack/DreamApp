@@ -72,7 +72,8 @@
         {
           "locationWhenInUsePermission": "Glimika определяет, где сделан снимок, и показывает фото рядом с вами."
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": false,

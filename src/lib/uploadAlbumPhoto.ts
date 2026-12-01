@@ -8,7 +8,7 @@ import { newPublishKey, uploadPhoto } from '@/lib/photos';
 
 export type AlbumPhotoSource = 'camera' | 'gallery';
 
-async function pickAsset(source: AlbumPhotoSource): Promise<ImagePicker.ImagePickerAsset | null> {
+export async function pickAlbumAsset(source: AlbumPhotoSource): Promise<ImagePicker.ImagePickerAsset | null> {
   if (source === 'camera') {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
@@ -48,18 +48,16 @@ async function pickAsset(source: AlbumPhotoSource): Promise<ImagePicker.ImagePic
 }
 
 /** Снимок в альбом события всегда private: тест и детские фото не попадают в общую ленту. */
-export async function pickAndAddAlbumPhoto(input: {
+export async function addAlbumPhotoFromAsset(input: {
   userId: string;
   eventId: string;
   albumId: string;
   mayIncludeChild: boolean;
   fallback: { lat: number | null; lng: number | null; placeName: string | null };
-  source: AlbumPhotoSource;
+  asset: ImagePicker.ImagePickerAsset;
+  fromCamera: boolean;
 }): Promise<AlbumPhoto> {
-  const asset = await pickAsset(input.source);
-  if (!asset) throw new Error('CANCELLED');
-  const fromCamera = input.source === 'camera';
-  const draft = draftFromPicker(asset, fromCamera);
+  const draft = draftFromPicker(input.asset, input.fromCamera);
   if (!draft.base64) throw new Error('Не получилось прочитать снимок');
 
   let lat = draft.lat ?? input.fallback.lat;

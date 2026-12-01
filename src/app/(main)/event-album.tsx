@@ -6,6 +6,7 @@ import * as Device from 'expo-device';
 import { Text } from '@/components/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/Icon';
+import { AlbumViewer } from '@/components/events/AlbumViewer';
 import { EventsHeader } from '@/components/events/EventsHeader';
 import { ScreenState } from '@/components/events/ScreenState';
 import { Segmented } from '@/components/events/Segmented';
@@ -15,9 +16,11 @@ import { D, F } from '@/lib/design';
 import { consentLabel } from '@/lib/eventFormat';
 import { fetchAlbum, fetchEvent, filterAlbum, type AlbumPhoto, type EventSummary } from '@/lib/events';
 import { photoSource } from '@/lib/photos';
-import { pickAndAddAlbumPhoto, type AlbumPhotoSource } from '@/lib/uploadAlbumPhoto';
+import { addAlbumPhotoFromAsset, pickAlbumAsset, type AlbumPhotoSource } from '@/lib/uploadAlbumPhoto';
 
 type Filter = 'all' | 'mine' | 'near';
+
+type PendingTile = { localId: string; uri: string };
 
 function chooseAlbumSource(): Promise<AlbumPhotoSource | null> {
   const showCamera = Device.isDevice;
@@ -66,7 +69,8 @@ export default function EventAlbumScreen() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [childFlag, setChildFlag] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<PendingTile[]>([]);
+  const [viewer, setViewer] = useState<number | null>(null);
 
   const load = useCallback(() => {
     if (!eventId) return;
@@ -101,26 +105,49 @@ export default function EventAlbumScreen() {
     if (!event || !albumId) return;
     const source = await chooseAlbumSource();
     if (!source) return;
-    setBusy(true);
+    const asset = await pickAlbumAsset(source);
+    if (!asset) return;
+    const localId = `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    setPending((list) => [{ localId, uri: asset.uri }, ...list]);
     try {
-      const row = await pickAndAddAlbumPhoto({
+      const row = await addAlbumPhotoFromAsset({
         userId: session.user.id,
         eventId: event.id,
         albumId,
         mayIncludeChild: !event.adults_only && childFlag,
         fallback: { lat: event.place_lat, lng: event.place_lng, placeName: event.place_name },
-        source,
+        asset,
+        fromCamera: source === 'camera',
       });
-      load();
+      setPending((list) => list.filter((x) => x.localId !== localId));
+      setPhotos((list) => [row, ...(list ?? []).filter((p) => p.id !== row.id)]);
       if (!event.adults_only && (childFlag || row.consent_state === 'needed' || row.consent_state === 'pending')) {
         router.push({ pathname: '/consent-request', params: { eventId: event.id, albumPhotoId: row.id } });
       }
     } catch (e) {
+      setPending((list) => list.filter((x) => x.localId !== localId));
       if (e instanceof Error && e.message === 'CANCELLED') return;
       Alert.alert('Не получилось добавить фото', e instanceof Error ? e.message : 'Попробуйте ещё раз.');
-    } finally {
-      setBusy(false);
     }
+  };
+
+  const openViewer = (id: string) => {
+    const i = visible.findIndex((p) => p.id === id);
+    if (i >= 0) setViewer(i);
+  };
+
+  const onDeleted = (id: string) => {
+    const next = (photos ?? []).filter((p) => p.id !== id);
+    setPhotos(next);
+    const vis = filterAlbum(next, filter, uid, {
+      place_lat: event?.place_lat ?? null,
+      place_lng: event?.place_lng ?? null,
+    });
+    if (!vis.length) setViewer(null);
+    else setViewer((i) => {
+      if (i == null) return null;
+      return Math.min(i, vis.length - 1);
+    });
   };
 
   const emptyMsg =
@@ -152,19 +179,19 @@ export default function EventAlbumScreen() {
 
           {photos == null && !error ? <ScreenState kind="loading" message="Собираем альбом" /> : null}
           {error ? <ScreenState kind="error" message={error} onRetry={load} /> : null}
-          {photos && visible.length === 0 && !error ? <ScreenState kind="empty" message={emptyMsg} /> : null}
+          {photos && visible.length === 0 && pending.length === 0 && !error ? <ScreenState kind="empty" message={emptyMsg} /> : null}
 
-          {visible.length > 0 ? (
+          {visible.length > 0 || (pending.length > 0 && filter !== 'near') ? (
             <View style={styles.grid}>
+              {filter !== 'near'
+                ? pending.map((item) => <PendingAlbumTile key={item.localId} uri={item.uri} size={tile} />)
+                : null}
               {visible.map((p) => (
                 <AlbumTile
                   key={p.id}
                   p={p}
                   size={tile}
-                  mine={p.author_id === uid}
-                  onConsent={() =>
-                    router.push({ pathname: '/consent-request', params: { eventId: p.event_id, albumPhotoId: p.id } })
-                  }
+                  onPress={() => openViewer(p.id)}
                 />
               ))}
             </View>
@@ -185,30 +212,46 @@ export default function EventAlbumScreen() {
           )}
 
           <View style={{ height: 16 }} />
-          {busy ? <ActivityIndicator color={D.ink} /> : <PillButton title="Добавить фото" onPress={add} icon="camera" disabled={!albumId || busy} />}
+          <PillButton title="Добавить фото" onPress={add} icon="camera" disabled={!albumId} />
         </View>
       </ScrollView>
+      {viewer != null && visible[viewer] ? (
+        <AlbumViewer
+          photos={visible}
+          index={viewer}
+          uid={uid}
+          isOrganizer={event?.role === 'organizer' || event?.organizer_id === uid}
+          onClose={() => setViewer(null)}
+          onChangeIndex={setViewer}
+          onDeleted={onDeleted}
+          onConsent={(p) => {
+            setViewer(null);
+            router.push({ pathname: '/consent-request', params: { eventId: p.event_id, albumPhotoId: p.id } });
+          }}
+        />
+      ) : null}
     </View>
   );
 }
 
-function AlbumTile({
-  p,
-  size,
-  mine,
-  onConsent,
-}: {
-  p: AlbumPhoto;
-  size: number;
-  mine: boolean;
-  onConsent: () => void;
-}) {
-  const pending = p.consent_state === 'pending' || p.consent_state === 'needed';
+function PendingAlbumTile({ uri, size }: { uri: string; size: number }) {
+  return (
+    <View style={[styles.tile, { width: size, height: size }]} accessibilityLabel="Загружаем фото">
+      <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+      <View style={styles.pendingDim}>
+        <ActivityIndicator color={D.white} />
+      </View>
+    </View>
+  );
+}
+
+function AlbumTile({ p, size, onPress }: { p: AlbumPhoto; size: number; onPress: () => void }) {
   const blocked = p.consent_state === 'denied' || p.consent_state === 'withdrawn';
   return (
     <Pressable
-      onPress={mine && (pending || blocked || p.may_include_child) ? onConsent : undefined}
+      onPress={onPress}
       style={[styles.tile, { width: size, height: size }]}
+      accessibilityRole="imagebutton"
       accessibilityLabel={consentLabel(p.consent_state)}
     >
       {p.photo ? (
@@ -234,6 +277,7 @@ const styles = StyleSheet.create({
   sub: { fontFamily: F.sans, fontSize: 15, color: D.ink60, marginTop: -8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tile: { borderRadius: 12, overflow: 'hidden', backgroundColor: D.paper2 },
+  pendingDim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(15,14,12,0.45)', alignItems: 'center', justifyContent: 'center' },
   badge: {
     position: 'absolute',
     left: 6,

@@ -11,6 +11,14 @@ function subtitle(events: EventSummary[]): string {
   return more > 0 ? `${title} · ещё ${more}` : title;
 }
 
+function eventCountLabel(n: number): string {
+  const n10 = n % 10;
+  const n100 = n % 100;
+  if (n10 === 1 && n100 !== 11) return `${n} событие`;
+  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return `${n} события`;
+  return `${n} событий`;
+}
+
 export function EventsEntryCard({
   events,
   onPress,
@@ -20,12 +28,13 @@ export function EventsEntryCard({
 }) {
   const count = events?.length ?? 0;
   const empty = !events || count === 0;
+  const countText = eventCountLabel(count);
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}
       accessibilityRole="button"
-      accessibilityLabel={empty ? 'Мои события. Создать или войти по QR' : `Мои события, ${count}`}
+      accessibilityLabel={empty ? 'Мои события. Создать или войти по QR' : `Мои события, ${countText}`}
     >
       <View style={styles.copy}>
         <Text style={styles.title}>Мои события</Text>
@@ -34,8 +43,8 @@ export function EventsEntryCard({
         </Text>
       </View>
       {!empty && (
-        <View style={styles.badge} accessibilityLabel={`${count} событий`}>
-          <Text style={styles.badgeText}>{count}</Text>
+        <View style={styles.count} accessibilityElementsHidden importantForAccessibility="no">
+          <Text style={styles.countText}>{countText}</Text>
         </View>
       )}
       <Icon name="chevR" size={16} color={D.ink} />
@@ -58,14 +67,13 @@ const styles = StyleSheet.create({
   copy: { flex: 1, gap: 4 },
   title: { fontFamily: F.sansSemi, fontSize: 16, color: D.ink },
   meta: { fontFamily: F.sans, fontSize: 13, lineHeight: 18, color: D.ink60 },
-  badge: {
-    minWidth: 24,
+  count: {
+    paddingHorizontal: 10,
     height: 24,
-    paddingHorizontal: 8,
     borderRadius: 999,
-    backgroundColor: D.sunBtn,
+    backgroundColor: D.paper2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { fontFamily: F.sansSemi, fontSize: 13, lineHeight: 16, color: D.white },
+  countText: { fontFamily: F.sansSemi, fontSize: 13, lineHeight: 16, color: D.ink },
 });
