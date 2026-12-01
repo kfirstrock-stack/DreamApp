@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Елена Денисова — эффект глубины</title>
+<style>
+  :root{--w:min(100vw,calc(100svh*2/3 - 24px))}
+  *{box-sizing:border-box;margin:0}
+  html,body{height:100%;background:#12100e;color:#d9d2c7;font-family:"Helvetica Neue",Arial,sans-serif;overflow:hidden}
+  body{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;touch-action:none;-webkit-user-select:none;user-select:none}
+  .frame{position:relative;width:var(--w);aspect-ratio:2/3;overflow:hidden;background:#d9d2c4;
+    box-shadow:0 30px 80px rgba(0,0,0,.55);cursor:crosshair;isolation:isolate;border-radius:2px}
+  .overscan{position:absolute;left:-5%;top:-9%;width:110%;height:110%;pointer-events:none}
+  .layer{position:absolute;inset:0;width:100%;height:100%;display:block;will-change:transform;
+    pointer-events:none;-webkit-user-drag:none}
+  .bar{display:flex;gap:10px;align-items:center;height:44px;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+  button{font:inherit;letter-spacing:inherit;text-transform:inherit;color:#d9d2c7;background:none;border:1px solid rgba(217,210,199,.35);
+    padding:7px 14px;border-radius:20px;cursor:pointer;transition:background .2s,border-color .2s}
+  button:hover{background:rgba(217,210,199,.1);border-color:rgba(217,210,199,.7)}
+  button[aria-pressed="true"]{background:rgba(217,210,199,.14);border-color:rgba(217,210,199,.7)}
+  [hidden]{display:none!important}
+  .hint{opacity:.55}
+  @media (max-width:600px){.frame{box-shadow:none;border-radius:0}.bar{padding:0 12px 6px}}
+</style>
+</head>
+<body>
+<div class="frame" id="frame" role="img" aria-label="Елена Денисова со скрипкой">
+  <div class="overscan">
+    <img class="layer" id="l0" src="bg.jpg?v=3" alt="" draggable="false" style="transform-origin:50% 100%">
+    <img class="layer" id="l1" src="lena.png?v=3" alt="" draggable="false" style="transform-origin:41.3% 95.6%">
+    <img class="layer" id="l2" src="stand.png?v=3" alt="" draggable="false" style="transform-origin:75.2% 99.9%">
+  </div>
+</div>
+<div class="bar">
+  <span class="hint" id="hint">Проведите мышью по фото</span>
+  <button id="tilt" hidden>Включить наклон</button>
+  <button id="toggle" aria-pressed="true">Эффект</button>
+</div>
+<script>
+(function(){
+  var frame=document.getElementById('frame');
+  var layers=[document.getElementById('l0'),document.getElementById('l1'),document.getElementById('l2')];
+  // 2D only: pivot at the floor so the feet stay put. No rotateX/perspective.
+  var SKEW=[0.32,-0.48,-1.15], ROT=[0.06,0.16,0.42];
+  var reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
+  var hint=document.getElementById('hint'), tiltBtn=document.getElementById('tilt'), toggle=document.getElementById('toggle');
+  var tx=0,ty=0,cx=0,cy=0,last=performance.now(),active=true,lastInput=-1e9,source='';
+  var base=null;
+
+  function clamp(v){return Math.max(-1,Math.min(1,v));}
+  function setTarget(x,y,src){tx=clamp(x);ty=clamp(y);lastInput=performance.now();source=src;}
+
+  frame.addEventListener('pointermove',function(e){
+    if(!active||reduce.matches) return;
+    if(e.pointerType==='touch'&&e.buttons===0) return;
+    var r=frame.getBoundingClientRect();
+    setTarget(((e.clientX-r.left)/r.width-.5)*2,((e.clientY-r.top)/r.height-.5)*2,'pointer');
+  });
+  frame.addEventListener('pointerdown',function(e){
+    if(e.pointerType==='touch'){try{frame.setPointerCapture(e.pointerId);}catch(_){} frame.dispatchEvent(new PointerEvent('pointermove',e));}
+  });
+  document.addEventListener('pointerleave',function(){if(source==='pointer'){tx=0;ty=0;}});
+  frame.addEventListener('pointerleave',function(e){if(e.pointerType==='mouse'){tx=0;ty=0;}});
+
+  function onOrient(e){
+    if(!active||reduce.matches||e.gamma==null) return;
+    if(!base) base={g:e.gamma,b:e.beta};
+    var g=(e.gamma-base.g)/12, b=(e.beta-base.b)/12;
+    base.g+=(e.gamma-base.g)*0.0015; base.b+=(e.beta-base.b)*0.0015;
+    setTarget(g,b,'tilt');
+  }
+  function startTilt(){
+    window.addEventListener('deviceorientation',onOrient);
+    tiltBtn.hidden=true;hint.textContent='Наклоняйте телефон или проведите пальцем';
+  }
+  if('DeviceOrientationEvent' in window && matchMedia('(pointer:coarse)').matches){
+    hint.textContent='Проведите пальцем по фото';
+    if(typeof DeviceOrientationEvent.requestPermission==='function'){
+      tiltBtn.hidden=false;
+      tiltBtn.addEventListener('click',function(){
+        DeviceOrientationEvent.requestPermission().then(function(s){if(s==='granted')startTilt();else tiltBtn.hidden=true;}).catch(function(){tiltBtn.hidden=true;});
+      });
+    } else { startTilt(); }
+  }
+
+  toggle.addEventListener('click',function(){
+    active=!active; toggle.setAttribute('aria-pressed',active); if(!active){tx=ty=0;}
+  });
+
+  function apply(){
+    var w=frame.clientWidth;
+    var amp=1+Math.max(0,Math.min(1,(700-w)/700))*0.9;
+    for(var i=0;i<3;i++){
+      var sk=(cx*SKEW[i]*amp).toFixed(3);
+      var rt=(cx*ROT[i]*amp).toFixed(3);
+      layers[i].style.transform='rotate('+rt+'deg) skewX('+sk+'deg)';
+    }
+  }
+  function tick(now){
+    var dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
+    if(reduce.matches||!active){tx=ty=0;cx=cy=0;apply();requestAnimationFrame(tick);return;}
+    if(now-lastInput>3500){
+      var t=now/1000;tx=Math.sin(t*.42)*.55;ty=Math.sin(t*.31+1.1)*.35;
+    }
+    var k=1-Math.exp(-dt/.16);
+    cx+=(tx-cx)*k;cy+=(ty-cy)*k;apply();
+    requestAnimationFrame(tick);
+  }
+  apply();requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
