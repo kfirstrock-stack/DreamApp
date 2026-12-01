@@ -605,6 +605,7 @@ function parseTiff(v, t){
   if (!isFinite(lat) || !isFinite(lng) || (lat===0 && lng===0)) return taken ? {taken} : null;
   return {lat, lng, taken};
 }
+window.addEventListener('hashchange', () => location.reload());
 load(); idbLoad();
 </script>
 </body>
