@@ -1,7 +1,8 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActionSheetIOS, ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import * as Device from 'expo-device';
 import { Text } from '@/components/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/Icon';
@@ -14,9 +15,44 @@ import { D, F } from '@/lib/design';
 import { consentLabel } from '@/lib/eventFormat';
 import { fetchAlbum, fetchEvent, filterAlbum, type AlbumPhoto, type EventSummary } from '@/lib/events';
 import { photoSource } from '@/lib/photos';
-import { pickAndAddAlbumPhoto } from '@/lib/uploadAlbumPhoto';
+import { pickAndAddAlbumPhoto, type AlbumPhotoSource } from '@/lib/uploadAlbumPhoto';
 
 type Filter = 'all' | 'mine' | 'near';
+
+function chooseAlbumSource(): Promise<AlbumPhotoSource | null> {
+  const showCamera = Device.isDevice;
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v: AlbumPhotoSource | null) => {
+      if (done) return;
+      done = true;
+      resolve(v);
+    };
+    if (Platform.OS === 'ios') {
+      const options = showCamera ? ['Камера', 'Из галереи', 'Отмена'] : ['Из галереи', 'Отмена'];
+      ActionSheetIOS.showActionSheetWithOptions(
+        { options, cancelButtonIndex: options.length - 1, userInterfaceStyle: 'light' },
+        (i) => {
+          if (i === undefined || i === options.length - 1) return finish(null);
+          if (showCamera) finish(i === 0 ? 'camera' : 'gallery');
+          else finish('gallery');
+        },
+      );
+      return;
+    }
+    Alert.alert(
+      'Добавить фото',
+      undefined,
+      [
+        ...(showCamera ? [{ text: 'Камера', onPress: () => finish('camera') }] : []),
+        { text: 'Из галереи', onPress: () => finish('gallery') },
+        { text: 'Отмена', style: 'cancel' as const, onPress: () => finish(null) },
+      ],
+      { cancelable: true, onDismiss: () => finish(null) },
+    );
+  });
+}
+
 
 export default function EventAlbumScreen() {
   const insets = useSafeAreaInsets();
@@ -61,8 +97,10 @@ export default function EventAlbumScreen() {
   const tile = (width - 40 - 16) / 3;
 
   const add = async () => {
-    if (!session || !event || !albumId) return;
     if (!session) return router.push('/sign-in');
+    if (!event || !albumId) return;
+    const source = await chooseAlbumSource();
+    if (!source) return;
     setBusy(true);
     try {
       const row = await pickAndAddAlbumPhoto({
@@ -71,6 +109,7 @@ export default function EventAlbumScreen() {
         albumId,
         mayIncludeChild: !event.adults_only && childFlag,
         fallback: { lat: event.place_lat, lng: event.place_lng, placeName: event.place_name },
+        source,
       });
       load();
       if (!event.adults_only && (childFlag || row.consent_state === 'needed' || row.consent_state === 'pending')) {

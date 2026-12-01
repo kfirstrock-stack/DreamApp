@@ -12,6 +12,9 @@
         "light": "./assets/images/icon.png",
         "dark": "./assets/images/icon-dark.png",
         "tinted": "./assets/images/icon-tinted.png"
+      },
+      "infoPlist": {
+        "NSCameraUsageDescription": "Glimika использует камеру, чтобы снимать фото для карты и альбомов событий."
       }
     },
     "android": {
@@ -53,7 +56,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Glimika открывает ваши фото, чтобы вы могли опубликовать их на карте.",
-          "cameraPermission": "Glimika использует камеру, чтобы снимать фото для карты."
+          "cameraPermission": "Glimika использует камеру, чтобы снимать фото для карты и альбомов событий."
         }
       ],
       [

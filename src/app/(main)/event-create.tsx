@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { Text, TextInput } from '@/components/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EventsHeader } from '@/components/events/EventsHeader';
@@ -71,7 +71,7 @@ export default function EventCreateScreen() {
           <TextInput
             value={title}
             onChangeText={setTitle}
-            placeholder="Например, Вёртерзее Классикс"
+            placeholder="Например, День рождения Ани"
             style={styles.input}
             placeholderTextColor={D.ink60}
           />
@@ -115,6 +115,7 @@ export default function EventCreateScreen() {
             style={styles.toggleRow}
             accessibilityRole="switch"
             accessibilityState={{ checked: adultsOnly }}
+            accessibilityLabel="Только для взрослых"
           >
             <View style={{ flex: 1 }}>
               <Text style={styles.toggleTitle}>Только для взрослых</Text>
@@ -122,9 +123,16 @@ export default function EventCreateScreen() {
                 Для событий 18+ согласие родителей не запрашивается. Если на снимке может быть ребёнок — не включайте.
               </Text>
             </View>
-            <View style={[styles.toggle, adultsOnly ? styles.toggleOn : styles.toggleOff]}>
-              <View style={[styles.knob, { left: adultsOnly ? 21 : 2 }]} />
-            </View>
+            <Switch
+              value={adultsOnly}
+              onValueChange={setAdultsOnly}
+              trackColor={{ false: D.ink60, true: D.sunBtn }}
+              thumbColor={D.white}
+              ios_backgroundColor={D.ink60}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: adultsOnly }}
+              accessibilityLabel="Только для взрослых"
+            />
           </Pressable>
 
           <View style={{ height: 24 }} />
@@ -157,8 +165,4 @@ const styles = StyleSheet.create({
   chipTextOn: { color: D.white },
   toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 28 },
   toggleTitle: { fontFamily: F.sansSemi, fontSize: 16, color: D.ink },
-  toggle: { width: 48, height: 28, borderRadius: 14, borderWidth: 1.5 },
-  toggleOn: { backgroundColor: D.sunBtn, borderColor: D.sunBtn },
-  toggleOff: { backgroundColor: D.white, borderColor: D.ink60 },
-  knob: { position: 'absolute', top: 1, width: 24, height: 24, borderRadius: 12, backgroundColor: D.white },
 });

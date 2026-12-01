@@ -1,9 +1,51 @@
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
+import { Alert, Linking } from 'react-native';
 import { draftFromPicker } from '@/lib/draft';
 import { addPhotoToAlbum, type AlbumPhoto } from '@/lib/events';
 import { currentPosition } from '@/lib/location';
 import { newPublishKey, uploadPhoto } from '@/lib/photos';
+
+export type AlbumPhotoSource = 'camera' | 'gallery';
+
+async function pickAsset(source: AlbumPhotoSource): Promise<ImagePicker.ImagePickerAsset | null> {
+  if (source === 'camera') {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Нет доступа к камере', 'Разрешите Glimika пользоваться камерой в настройках — или выберите фото из галереи.', [
+        { text: 'Отмена', style: 'cancel' },
+        { text: 'Открыть настройки', onPress: () => Linking.openSettings() },
+      ]);
+      return null;
+    }
+    const res = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'],
+      exif: true,
+      quality: 1,
+      base64: true,
+    });
+    if (res.canceled || !res.assets[0]) return null;
+    return res.assets[0];
+  }
+
+  const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!perm.granted) {
+    Alert.alert('Нужен доступ к фотоплёнке', 'Разрешите Glimika доступ к фото в настройках телефона.', [
+      { text: 'Отмена', style: 'cancel' },
+      { text: 'Открыть настройки', onPress: () => Linking.openSettings() },
+    ]);
+    return null;
+  }
+  const res = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'],
+    exif: true,
+    quality: 1,
+    base64: true,
+    allowsMultipleSelection: false,
+  });
+  if (res.canceled || !res.assets[0]) return null;
+  return res.assets[0];
+}
 
 /** Снимок в альбом события всегда private: тест и детские фото не попадают в общую ленту. */
 export async function pickAndAddAlbumPhoto(input: {
@@ -12,18 +54,12 @@ export async function pickAndAddAlbumPhoto(input: {
   albumId: string;
   mayIncludeChild: boolean;
   fallback: { lat: number | null; lng: number | null; placeName: string | null };
+  source: AlbumPhotoSource;
 }): Promise<AlbumPhoto> {
-  const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!perm.granted) throw new Error('Нужен доступ к фотоплёнке');
-  const res = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ['images'],
-    exif: true,
-    quality: 1,
-    base64: true,
-    allowsMultipleSelection: false,
-  });
-  if (res.canceled || !res.assets[0]) throw new Error('CANCELLED');
-  const draft = draftFromPicker(res.assets[0], false);
+  const asset = await pickAsset(input.source);
+  if (!asset) throw new Error('CANCELLED');
+  const fromCamera = input.source === 'camera';
+  const draft = draftFromPicker(asset, fromCamera);
   if (!draft.base64) throw new Error('Не получилось прочитать снимок');
 
   let lat = draft.lat ?? input.fallback.lat;
