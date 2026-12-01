@@ -80,7 +80,7 @@ export function AlbumViewer({
         onPress: async () => {
           setBusy(true);
           try {
-            await deleteEventAlbumPhoto(cur.id, cur.photo?.storage_path);
+            await deleteEventAlbumPhoto(cur.id);
             onDeleted(cur.id);
           } catch (e) {
             Alert.alert('Не получилось удалить', e instanceof Error ? e.message : 'Попробуйте ещё раз.');

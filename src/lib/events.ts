@@ -344,10 +344,16 @@ export function filterAlbum(
   return photos;
 }
 
-export async function deleteEventAlbumPhoto(albumPhotoId: string, storagePath?: string | null): Promise<void> {
-  // Файл — через Storage API до снятия строк: прямой DELETE FROM storage.objects запрещён,
-  // а организатор может удалить чужой файл только пока строка альбома ещё есть.
-  if (storagePath) await removeStoredPhoto(storagePath);
-  const { error } = await supabase.rpc('delete_event_album_photo', { p_album_photo_id: albumPhotoId });
+export async function deleteEventAlbumPhoto(albumPhotoId: string): Promise<void> {
+  const { data, error } = await supabase.rpc('delete_event_album_photo', { p_album_photo_id: albumPhotoId });
   if (error) raise(error);
+  const result = data as { remove?: boolean; storage_path?: string | null } | null;
+  // Файл — только после успешного RPC и только если больше ни один альбом его не использует.
+  if (result?.remove && result.storage_path) {
+    try {
+      await removeStoredPhoto(result.storage_path);
+    } catch {
+      // Строки уже сняты; сирота в storage лучше, чем ряд, ссылающийся на удалённый файл.
+    }
+  }
 }
