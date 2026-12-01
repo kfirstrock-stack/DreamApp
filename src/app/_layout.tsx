@@ -12,8 +12,16 @@ import { AuthProvider } from '@/lib/auth';
 import { SnackProvider } from '@/lib/snack';
 import { D } from '@/lib/design';
 import { hideSplash } from '@/lib/onboarding';
+import { useEventDeepLinks } from '@/lib/eventDeepLinks';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+
+function EventLinkBridge() {
+  useEventDeepLinks();
+  return null;
+}
+
+
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
@@ -40,6 +48,7 @@ export default function RootLayout() {
       <AuthProvider>
       <SnackProvider>
         <StatusBar style="dark" />
+        <EventLinkBridge />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: D.paper }, orientation: 'portrait_up' }}>
           {/* карта, профиль, раздел D, лента момента, поиск — свой JS-стек с переходами в стиле DreamApp */}
           <Stack.Screen name="(main)" />
