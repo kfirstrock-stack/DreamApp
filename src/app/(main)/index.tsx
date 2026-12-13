@@ -21,6 +21,7 @@ import { RollingTime } from '@/components/time/RollingTime';
 import { DateSheet } from '@/components/time/DateSheet';
 import { ScaleGrip, type ScaleMode } from '@/components/time/ScaleGrip';
 import { TimeScrubber } from '@/components/time/TimeScrubber';
+import { EventsEntryCard } from '@/components/events/EventsEntryCard';
 import { PillButton } from '@/components/ui/PillButton';
 import { RoundButton } from '@/components/ui/RoundButton';
 import { SheetGrab } from '@/components/ui/SheetGrab';
@@ -29,6 +30,7 @@ import { useAuth } from '@/lib/auth';
 import { D, F, SHEET_SPRING, STEP_MIN, softShadow } from '@/lib/design';
 import { clearMapOrigin, consumeMapFocus, returnToMapOrigin, useMapOrigin } from '@/lib/focus';
 import { currentPosition, locateAlert, requestCurrentPosition } from '@/lib/location';
+import { useMyEvents } from '@/lib/useMyEvents';
 import { openPhotoFeed } from '@/lib/feed';
 import { hideSplash, isOnboarded } from '@/lib/onboarding';
 import { project, regionBounds, regionRadiusM, type MapRegion } from '@/lib/geo';
@@ -114,6 +116,7 @@ const plural = (n: number, one: string, few: string, many: string) => {
 export default function MapScreen() {
   const insets = useSafeAreaInsets();
   const { session, ready } = useAuth();
+  const { events: myEvents } = useMyEvents();
   const mapOrigin = useMapOrigin();
   const canPop = useCanGoBack();
   const mapRef = useRef<MapView>(null);
@@ -701,6 +704,7 @@ export default function MapScreen() {
   const isToday = isCurrentRange(step, start);
   const clockStep = step === '15m' || step === 'hour';
   const sheetBottom = Math.max(insets.bottom, 12) + TAB_BAR_SPACE;
+  const eventsLift = 72 + 12; // карточка «Мои события» над шкалой
 
   return (
     <View style={styles.root} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
@@ -769,7 +773,7 @@ export default function MapScreen() {
       {mapOrigin && !canPop && !layers && !dateSheet && !recent && !fan && !stepMenu && (
         <GestureDetector gesture={edgeBack}>
           <View
-            style={[styles.edgeBack, { top: insets.top + 62, bottom: sheetBottom + (sheet.h || 0) }]}
+            style={[styles.edgeBack, { top: insets.top + 62, bottom: sheetBottom + (sheet.h || 0) + eventsLift }]}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           />
@@ -778,7 +782,7 @@ export default function MapScreen() {
 
       {/* «Где я» — справа над шкалой — B1 */}
       {sheet.h > 0 && (
-        <View style={[styles.locate, { bottom: sheetBottom + sheet.h + 18 }]} pointerEvents="box-none">
+        <View style={[styles.locate, { bottom: sheetBottom + sheet.h + eventsLift + 18 }]} pointerEvents="box-none">
           <RoundButton icon="clock" iconColor={D.sun} label="Последние моменты" onPress={() => setRecent(true)} />
           <RoundButton icon="locate" label="Где я" onPress={locateMe} />
         </View>
@@ -807,7 +811,7 @@ export default function MapScreen() {
       )}
       {/* E1 · «Повторить»: там же, где карточка пустого дня — над шкалой */}
       {offline && sheet.h > 0 && (
-        <Animated.View entering={FadeIn} exiting={FadeOut} style={[styles.retryWrap, { bottom: sheetBottom + sheet.h + 74 }]} pointerEvents="box-none">
+        <Animated.View entering={FadeIn} exiting={FadeOut} style={[styles.retryWrap, { bottom: sheetBottom + sheet.h + eventsLift + 74 }]} pointerEvents="box-none">
           <Pressable
             onPress={() => {
               setOffline(false);
@@ -824,7 +828,7 @@ export default function MapScreen() {
       )}
 
       {loaded && dayTotal === 0 && !offline && (
-        <Animated.View entering={FadeIn.duration(300)} exiting={FadeOut} style={[styles.empty, { bottom: sheetBottom + sheet.h + 74 }]}>
+        <Animated.View entering={FadeIn.duration(300)} exiting={FadeOut} style={[styles.empty, { bottom: sheetBottom + sheet.h + eventsLift + 74 }]}>
           <Text style={styles.emptyTitle}>{emptyRangeTitle[step]}</Text>
           <PillButton title="К последним фото" small onPress={toLatest} icon="arrow" />
         </Animated.View>
@@ -832,7 +836,7 @@ export default function MapScreen() {
 
       {/* B2 · пустой момент: в интервале никого, предлагаем ближайший с фото */}
       {loaded && !offline && dayTotal > 0 && clockStep && nearest && settled === index && (
-        <Animated.View key={index} entering={FadeIn.duration(250)} exiting={FadeOut.duration(150)} style={[styles.b2, { bottom: sheetBottom + sheet.h + 74 }]}>
+        <Animated.View key={index} entering={FadeIn.duration(250)} exiting={FadeOut.duration(150)} style={[styles.b2, { bottom: sheetBottom + sheet.h + eventsLift + 74 }]}>
           <View style={styles.b2Head}>
             <Icon name="clock" size={26} color={D.sun} />
             <Text style={styles.b2Title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
@@ -850,6 +854,15 @@ export default function MapScreen() {
             <Icon name="arrow" size={16} color={D.white} />
           </Pressable>
         </Animated.View>
+      )}
+
+      {sheet.h > 0 && (
+        <View style={[styles.eventsCard, { bottom: sheetBottom + sheet.h + 12 }]} pointerEvents="box-none">
+          <EventsEntryCard
+            events={session ? myEvents : []}
+            onPress={() => router.push(session ? '/events' : '/sign-in')}
+          />
+        </View>
       )}
 
       {/* Карточка шкалы времени: полная (S1), компактная (S2) или одна строка (S3) */}
@@ -1093,6 +1106,7 @@ const styles = StyleSheet.create({
   },
   searchText: { flex: 1, fontFamily: F.sansMedium, fontSize: 15, color: D.ink },
   locate: { position: 'absolute', right: 16, gap: 12, zIndex: 1000, elevation: 30 },
+  eventsCard: { position: 'absolute', left: 16, right: 16, zIndex: 900, elevation: 20 },
   summary: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20, marginTop: 8, marginBottom: 6 },
   summaryAvas: { flexDirection: 'row' },
   summaryAva: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: D.white, margin: -2 },

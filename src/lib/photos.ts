@@ -282,6 +282,13 @@ export async function uploadPhoto(
   return done();
 }
 
+export async function removeStoredPhoto(path: string): Promise<void> {
+  if (isExternal(path)) return;
+  const [bucket, name] = bucketOf(path);
+  const { error } = await supabase.storage.from(bucket).remove([name]);
+  if (error && !/not found|does not exist|404/i.test(error.message)) throw error;
+}
+
 export async function deletePhoto(p: Photo) {
   const { error } = await supabase.from('photos').delete().eq('id', p.id);
   if (error) throw error;

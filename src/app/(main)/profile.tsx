@@ -10,6 +10,7 @@ import { Icon } from '@/components/Icon';
 import { PhotoCards } from '@/components/feed/PhotoCards';
 import { ViewToggle } from '@/components/feed/ViewToggle';
 import { RoundButton } from '@/components/ui/RoundButton';
+import { EventsEntryCard } from '@/components/events/EventsEntryCard';
 import { Stagger } from '@/components/ui/Stagger';
 import { TAB_BAR_SPACE, TabBar } from '@/components/ui/TabBar';
 import { useAuth } from '@/lib/auth';
@@ -22,6 +23,7 @@ import {
 } from '@/lib/profileData';
 import { supabase } from '@/lib/supabase';
 import type { Photo } from '@/lib/types';
+import { useMyEvents } from '@/lib/useMyEvents';
 
 const GAP = 10;
 // в макете 393 pt: поля по 20, карточка 338 — справа выглядывает следующая
@@ -40,6 +42,7 @@ export default function ProfileScreen() {
   const [photos, setPhotos] = useState<Photo[] | null>(null);
   const [since, setSince] = useState<Date | null>(null);
   const [mode, setMode] = useViewMode(); // 13.10: «Сетка / Лента» для «Моих моментов»
+  const { events: myEvents } = useMyEvents();
 
   useFocusEffect(
     useCallback(() => {
@@ -108,6 +111,12 @@ export default function ProfileScreen() {
         </Stagger>
 
         <Stagger i={2}>
+        <View style={{ paddingHorizontal: 20, marginTop: 22 }}>
+          <EventsEntryCard events={myEvents} onPress={() => router.push('/events')} />
+        </View>
+        </Stagger>
+
+        <Stagger i={3}>
         {/* 12.10: в карусели 5 последних (подтверждённые первыми), остальные — «Все N →» (D10) */}
         <View style={[styles.momentsHead, { marginTop: 29 }]}>
           <Text style={styles.label}>СОВПАДЕНИЯ</Text>
@@ -140,7 +149,7 @@ export default function ProfileScreen() {
         )}
         </Stagger>
 
-        <Stagger i={3}>
+        <Stagger i={4}>
         <View style={styles.momentsHead}>
           <Text style={styles.label}>МОИ МОМЕНТЫ</Text>
           {photos && photos.length > 0 && (
