@@ -659,6 +659,10 @@ function DetailsSheet(props: SheetProps) {
   const dragging = useSharedValue(0);
   const openSV = useSharedValue(0);
   const [open, setOpenState] = useState(false);
+  // ре-рендер после остановки пружины: иначе прозрачности текста в шторке остаются на кадре
+  // последнего ре-рендера посреди анимации (QA 24.12, SE: текст ~63% вместо 100%)
+  const [, setSettled] = useState(0);
+  const settle = useCallback(() => setSettled((t) => t + 1), []);
 
   const report = useCallback(
     (o: boolean) => {
@@ -672,10 +676,12 @@ function DetailsSheet(props: SheetProps) {
     (o: boolean) => {
       if ((openSV.value === 1) === o) return;
       openSV.value = o ? 1 : 0;
-      prog.value = withSpring(o ? 1 : 0, SHEET_SPRING);
+      prog.value = withSpring(o ? 1 : 0, SHEET_SPRING, (fin) => {
+        if (fin) scheduleOnRN(settle);
+      });
       report(o);
     },
-    [openSV, prog, report],
+    [openSV, prog, report, settle],
   );
   useEffect(() => {
     control.current = { open: setOpen };
@@ -705,10 +711,12 @@ function DetailsSheet(props: SheetProps) {
           const o = e.velocityY < -400 ? true : e.velocityY > 400 ? false : prog.value > 0.5;
           const changed = (openSV.value === 1) !== o;
           openSV.value = o ? 1 : 0;
-          prog.value = withSpring(o ? 1 : 0, { ...SHEET_SPRING, velocity: -e.velocityY / m });
+          prog.value = withSpring(o ? 1 : 0, { ...SHEET_SPRING, velocity: -e.velocityY / m }, (fin) => {
+            if (fin) scheduleOnRN(settle);
+          });
           if (changed) scheduleOnRN(report, o);
         }),
-    [peekH], // eslint-disable-line react-hooks/exhaustive-deps
+    [peekH, settle], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   // open01, а не вложенный worklet openness(): иначе useAnimatedStyle не подписывается на prog
