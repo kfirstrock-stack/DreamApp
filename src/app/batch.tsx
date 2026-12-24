@@ -39,22 +39,35 @@ export default function BatchReview() {
     else if (!items.length) router.replace('/new');
   }, [authReady, session, items.length]);
 
-  // адреса строк — по одному запросу за раз
+  // адреса строк — по одному запросу за раз; одна очередь на экран, чтобы перезапуск эффекта не терял результат и не дублировал запросы
   const geocoded = useRef(new Set<string>());
+  const alive = useRef(true);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const geoRunning = useRef(false);
   useEffect(() => {
-    let off = false;
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (geoRunning.current) return; // очередь уже идёт и сама увидит новые items
+    geoRunning.current = true;
     (async () => {
-      for (const it of items) {
-        if (off) return;
-        if (it.lat == null || it.lng == null || it.place || geocoded.current.has(it.key)) continue;
-        geocoded.current.add(it.key);
-        const a = await reverseAddress(it.lat, it.lng).catch(() => null); // один сбой геокодера не обрывает остальные
-        if (!off && a) patch(it.key, { place: a.place, address: a.address });
+      try {
+        for (;;) {
+          const it = itemsRef.current.find((i) => i.lat != null && i.lng != null && !i.place && !geocoded.current.has(i.key));
+          if (!alive.current || !it) return;
+          geocoded.current.add(it.key);
+          const a = await reverseAddress(it.lat!, it.lng!).catch(() => null); // один сбой геокодера не обрывает остальные
+          if (!alive.current) return;
+          if (a) patch(it.key, { place: a.place, address: a.address });
+        }
+      } finally {
+        geoRunning.current = false;
       }
     })();
-    return () => {
-      off = true;
-    };
   }, [items]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const patch = (key: string, p: Partial<BatchItem>) => setItems((list) => list.map((i) => (i.key === key ? { ...i, ...p } : i)));
@@ -184,6 +197,8 @@ export default function BatchReview() {
           );
         })}
       </ScrollView>
+      {/* подложка под строку статуса при прокрутке */}
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: D.paper }} />
 
       <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
         <VisibilitySwitch priv={priv} onChange={setPriv} />

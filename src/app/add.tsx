@@ -284,6 +284,8 @@ function Confirm(p: {
           {p.priv ? 'Снимок увидите только вы — совпадения всё равно найдём' : 'Снимок увидят все, кто откроет это место и время на карте'}
         </Text>
       </ScrollView>
+      {/* подложка под строку статуса при прокрутке */}
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: D.paper }} />
     </KeyboardAvoidingView>
   );
 }
