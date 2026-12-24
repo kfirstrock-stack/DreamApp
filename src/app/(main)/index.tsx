@@ -371,6 +371,9 @@ export default function MapScreen() {
   // иначе — где вы были на карте в прошлый раз, иначе — к последнему снимку у Исаакиевского.
   // Шкала — на «сейчас»; если сегодня в этом месте пусто — к времени последнего снимка рядом.
   const started = useRef(false);
+  // 24.12: до окончания старта не сохраняем область — иначе первый onRegionChangeComplete с initialRegion (START)
+  // затирает прошлое место, и при каждом запуске карта снова у Исаакиевского
+  const canSaveRegion = useRef(false);
   useEffect(() => {
     if (started.current || !size.w || !sheet.y) return;
     started.current = true;
@@ -408,7 +411,11 @@ export default function MapScreen() {
       if (!p) return;
       flyTo(p.lat, p.lng);
       toLatestTime(p);
-    })();
+    })().finally(() => {
+      setTimeout(() => {
+        canSaveRegion.current = true;
+      }, 1200);
+    });
   }, [size.w, sheet.y, flyTo, goTo, focusRegion, regionSV]);
 
   // Возврат на карту: обновить лайки и выполнить «перелёт», если его попросили
@@ -732,8 +739,10 @@ export default function MapScreen() {
         onRegionChangeComplete={(r) => {
           if (flyTimer.current) clearTimeout(flyTimer.current);
           // прошлое место — для следующего запуска: точка середины свободной зоны, а не центр экрана
-          const focus = { ...r, latitude: r.latitude - focusOffset() * r.latitudeDelta, focus: true };
-          AsyncStorage.setItem(LAST_REGION_KEY, JSON.stringify(focus)).catch(() => {});
+          if (canSaveRegion.current) {
+            const focus = { ...r, latitude: r.latitude - focusOffset() * r.latitudeDelta, focus: true };
+            AsyncStorage.setItem(LAST_REGION_KEY, JSON.stringify(focus)).catch(() => {});
+          }
           regionSV.value = r;
           setRegion(r);
         }}
