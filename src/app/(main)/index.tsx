@@ -209,16 +209,20 @@ export default function MapScreen() {
     });
 
   // Регион, при котором точка встаёт посередине свободной зоны — между поиском и карточкой шкалы
+  // Доля высоты экрана, на которую середина свободной зоны выше центра (< 0 — выше)
+  const focusOffset = useCallback(() => {
+    const h = size.h || 852;
+    const freeTop = insets.top + 74;
+    const freeBottom = (sheet.y || h * 0.55) - 40;
+    return ((freeTop + freeBottom) / 2 - h / 2) / h;
+  }, [size.h, sheet.y, insets.top]);
   const focusRegion = useCallback(
     (lat: number, lng: number, lngDelta = 0.012): MapRegion => {
       const w = size.w || 393, h = size.h || 852;
       const latDelta = lngDelta * (h / w) * Math.cos((lat * Math.PI) / 180);
-      const freeTop = insets.top + 74;
-      const freeBottom = (sheet.y || h * 0.55) - 40;
-      const offset = ((freeTop + freeBottom) / 2 - h / 2) / h; // < 0 — выше центра экрана
-      return { latitude: lat + offset * latDelta, longitude: lng, latitudeDelta: latDelta, longitudeDelta: lngDelta };
+      return { latitude: lat + focusOffset() * latDelta, longitude: lng, latitudeDelta: latDelta, longitudeDelta: lngDelta };
     },
-    [size, sheet.y, insets.top],
+    [size, focusOffset],
   );
   // После перелёта сами запоминаем область: если карта уже почти там, iOS не присылает onRegionChangeComplete,
   // и снимки грузились бы для прежнего места (12.10: «К последним фото» ничего не показывало)
@@ -389,10 +393,13 @@ export default function MapScreen() {
       }
       const saved = await AsyncStorage.getItem(LAST_REGION_KEY).then((s) => (s ? (JSON.parse(s) as MapRegion) : null)).catch(() => null);
       if (saved && Number.isFinite(saved.latitude) && Number.isFinite(saved.longitudeDelta)) {
-        mapRef.current?.animateToRegion(saved, 1);
-        regionSV.value = saved;
-        setRegion(saved);
-        return toLatestTime(await fetchLatestIn(regionBounds(saved, 3)).catch(() => null));
+        // 24.12 (QA SE): храним точку середины свободной зоны (focus) и ставим её над карточкой шкалы,
+        // иначе на маленьком экране то, что было в центре, уходит под карточку. Старый формат — как есть
+        const r = (saved as MapRegion & { focus?: boolean }).focus ? focusRegion(saved.latitude, saved.longitude, saved.longitudeDelta) : saved;
+        mapRef.current?.animateToRegion(r, 1);
+        regionSV.value = r;
+        setRegion(r);
+        return toLatestTime(await fetchLatestIn(regionBounds(r, 3)).catch(() => null));
       }
       const p = await fetchLatestIn(regionBounds(START, 3)).catch(() => {
         setOffline(true);
@@ -724,7 +731,9 @@ export default function MapScreen() {
         }}
         onRegionChangeComplete={(r) => {
           if (flyTimer.current) clearTimeout(flyTimer.current);
-          AsyncStorage.setItem(LAST_REGION_KEY, JSON.stringify(r)).catch(() => {}); // прошлое место — для следующего запуска
+          // прошлое место — для следующего запуска: точка середины свободной зоны, а не центр экрана
+          const focus = { ...r, latitude: r.latitude - focusOffset() * r.latitudeDelta, focus: true };
+          AsyncStorage.setItem(LAST_REGION_KEY, JSON.stringify(focus)).catch(() => {});
           regionSV.value = r;
           setRegion(r);
         }}
