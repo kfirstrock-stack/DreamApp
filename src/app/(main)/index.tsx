@@ -397,8 +397,8 @@ export default function MapScreen() {
       const saved = await AsyncStorage.getItem(LAST_REGION_KEY).then((s) => (s ? (JSON.parse(s) as MapRegion) : null)).catch(() => null);
       if (saved && Number.isFinite(saved.latitude) && Number.isFinite(saved.longitudeDelta)) {
         // 24.12 (QA SE): храним точку середины свободной зоны (focus) и ставим её над карточкой шкалы,
-        // иначе на маленьком экране то, что было в центре, уходит под карточку. Старый формат — как есть
-        const r = (saved as MapRegion & { focus?: boolean }).focus ? focusRegion(saved.latitude, saved.longitude, saved.longitudeDelta) : saved;
+        // иначе на маленьком экране то, что было в центре, уходит под карточку
+        const r = focusRegion(saved.latitude, saved.longitude, saved.longitudeDelta); // старый формат (центр экрана) тоже ставим над карточкой — один раз сдвинется, не страшно
         mapRef.current?.animateToRegion(r, 1);
         regionSV.value = r;
         setRegion(r);
