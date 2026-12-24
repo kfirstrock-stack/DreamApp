@@ -291,14 +291,14 @@ function EmailStep({ email, setEmail, busy, error, onSend, enter, returning, onO
       </View>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.bottom} keyboardVerticalOffset={-insets.bottom + 16}>
         <View onLayout={(e) => !kbOpen.current && setTextTop(height - e.nativeEvent.layout.height)} style={{ paddingHorizontal: 32, paddingBottom: Math.max(insets.bottom - 3 - 13, 0) }}>
-          <Animated.Text allowFontScaling={false} style={[styles.brand, t1]}>Glimika</Animated.Text>
+          <Animated.Text maxFontSizeMultiplier={1.3} style={[styles.brand, t1]}>Glimika</Animated.Text>
           {/* №7: видимый текст пересоздаётся при смене (key), а высоты меряют невидимые копии вне обрезки —
               иначе iOS оставлял старую раскладку и строки резались и справа, и снизу */}
           <Animated.View style={[{ overflow: 'hidden' }, titleKb]}>
-            <Animated.Text allowFontScaling={false} key={titleText} style={[styles.a4Title, t2]}>{titleText}</Animated.Text>
+            <Animated.Text maxFontSizeMultiplier={1.5} key={titleText} style={[styles.a4Title, t2]}>{titleText}</Animated.Text>
           </Animated.View>
           <Animated.View style={[{ overflow: 'hidden' }, bodyKb]}>
-            <Animated.Text allowFontScaling={false} key={bodyText} style={[styles.a4Body, t3]}>{bodyText}</Animated.Text>
+            <Animated.Text maxFontSizeMultiplier={1.5} key={bodyText} style={[styles.a4Body, t3]}>{bodyText}</Animated.Text>
           </Animated.View>
           <View onLayout={(e) => (lowerH.current = e.nativeEvent.layout.height)}>
           <Animated.View style={t4}>
@@ -440,6 +440,7 @@ function CodeStep({ email, onBack, onResend }: { email: string; onBack: () => vo
       setOtpError(kind);
       setWrong(kind === 'wrong');
       clearNext.current = true;
+      setCode(''); // G29: ячейки очищаются сразу после ошибки
       if (kind === 'rate') setLockLeft(Math.max(left, 60));
       return;
     }

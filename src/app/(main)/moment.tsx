@@ -28,15 +28,23 @@ export default function MomentScreen() {
   const params = useLocalSearchParams<{ lat: string; lng: string; radius?: string; from: string; title?: string }>();
   const lat = Number(params.lat), lng = Number(params.lng);
   const radius = Number(params.radius ?? 120);
+  const from = Number(params.from);
+  // Без места и времени (открыт /moment без параметров) экран показывать нечего: «NaN undefined NaN · NaN:NaN»
+  const badParams = params.lat == null || params.lng == null || params.from == null || ![lat, lng, radius, from].every(Number.isFinite);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { session } = useAuth();
-  const [start, setStart] = useState(Number(params.from));
+  const [start, setStart] = useState(Number.isFinite(from) ? from : Date.now());
   const [photos, setPhotos] = useState<Photo[] | null>(null);
   const [mode, setMode] = useViewMode();
 
+  useEffect(() => {
+    if (badParams) router.replace('/');
+  }, [badParams]);
+
   // Берём ±30 минут вокруг, чтобы сразу показать счётчики соседних интервалов
   useEffect(() => {
+    if (badParams) return;
     let cancelled = false;
     fetchPhotosV2(boundsAround(lat, lng, radius), new Date(start - 2 * STEP), new Date(start + 3 * STEP), 500)
       .then((list) => !cancelled && setPhotos(list))
@@ -44,7 +52,7 @@ export default function MomentScreen() {
     return () => {
       cancelled = true;
     };
-  }, [lat, lng, radius, start]);
+  }, [lat, lng, radius, start, badParams]);
 
   const windows = useMemo(
     () =>
@@ -91,6 +99,8 @@ export default function MomentScreen() {
     router.dismissTo('/');
   };
 
+  if (badParams) return <View style={styles.root} />; // пока идёт переход на карту
+
   return (
     <View style={styles.root}>
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + TAB_BAR_SPACE + 30 }} showsVerticalScrollIndicator={false}>
@@ -130,16 +140,16 @@ export default function MomentScreen() {
           {windows.map((w) => {
             const on = w.k === 0;
             return (
-              <Pressable key={w.s} onPress={() => setStart(w.s)} style={[styles.chip, on && styles.chipOn]}>
+              <Pressable key={w.k} onPress={() => setStart(w.s)} style={[styles.chip, on && styles.chipOn]}>
                 <Text style={[styles.chipTime, on && { color: D.paper }]}>{hm(new Date(w.s))}</Text>
-                <Text style={[styles.chipCount, { color: on ? D.sun : D.ink40 }]}>{w.n}</Text>
+                <Text style={[styles.chipCount, { color: on ? D.sun : D.ink60 }]}>{w.n}</Text>
               </Pressable>
             );
           })}
         </ScrollView>
 
         {photos !== null && inWindow.length === 0 && (
-          <Animated.Text allowFontScaling={false} entering={FadeIn} style={styles.empty}>
+          <Animated.Text maxFontSizeMultiplier={1.5} entering={FadeIn} style={styles.empty}>
             В эти 15 минут здесь никого. Загляните в соседние интервалы — они выше.
           </Animated.Text>
         )}

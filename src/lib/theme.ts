@@ -1,18 +1,20 @@
-// Цвета и общие стили взяты из макета DreamApp в Figma
+// Общие стили старых компонентов (menu, CircleButton, Mosaic, Avatar)
+import { D } from './design';
+// G15: бирюзовая палитра первой версии заменена токенами «Слоёв времени» (design.ts). Имена ключей оставлены.
 export const colors = {
-  teal: '#1FAAAA',
-  tealMid: '#36B3B3',
-  tealLight: '#63C4C4',
-  tealPale: '#C7E9E9',
-  red: '#FC3B30',
-  orange: '#FCA42E',
-  bg: '#F2F2F2',
-  card: '#FFFFFF',
-  text: '#1B1B1F',
-  muted: '#7A7A85',
-  border: '#E3E3E8',
-  dark: '#111114',
-  white: '#FFFFFF',
+  teal: D.sunBtn,
+  tealMid: D.sun,
+  tealLight: D.sunSoft,
+  tealPale: D.paper2,
+  red: D.sunBtn,
+  orange: D.sun,
+  bg: D.paper,
+  card: D.white,
+  text: D.ink,
+  muted: D.ink60,
+  border: D.line,
+  dark: D.night,
+  white: D.white,
 };
 
 export const shadow = {

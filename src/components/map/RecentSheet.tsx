@@ -95,11 +95,11 @@ export function RecentSheet({ onClose, onPick }: { onClose: () => void; onPick: 
                           {m.place_name ?? 'Место без названия'}
                         </Text>
                         <Text style={styles.sub} numberOfLines={1}>
-                          {first ? <Text style={{ color: D.sun }}>ВАШ · </Text> : null}
+                          {first ? <Text style={{ color: D.ink, textDecorationLine: 'underline' }}>ВАШ · </Text> : null}
                           {when(t)} · {photos(m.photo_count)}
                         </Text>
                       </View>
-                      <Icon name="chevR" size={18} color={D.ink40} />
+                      <Icon name="chevR" size={18} color={D.ink60} />
                     </Pressable>
                   </View>
                 );

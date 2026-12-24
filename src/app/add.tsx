@@ -53,7 +53,7 @@ export default function PublishScreen() {
   const [place, setPlace] = useState<string | null>(saved?.place ?? null); // название места — в базу (группировка, поиск)
   const [address, setAddress] = useState<string | null>(saved?.address ?? null); // адрес с номером дома — в C3, как на карте C4
   const [caption, setCaption] = useState(saved?.caption ?? '');
-  const [priv, setPriv] = useState(false); // «Только мне» (13.10)
+  const [priv, setPriv] = useState(true); // 24.12 · по умолчанию «Только мне», как в пачке
   const [pubError, setPubError] = useState<PubError | null>(null);
   const pubKey = useRef<PublishKey | null>(null); // один момент на все «Повторить»
   const [uploading, setUploading] = useState(false);
@@ -273,7 +273,7 @@ function Confirm(p: {
           maxLength={500}
           multiline
         />
-        {/* 13.10 · «Видно всем / Только мне», по умолчанию — всем */}
+        {/* 13.10 · «Видно всем / Только мне»; 24.12 · по умолчанию — «Только мне» */}
         <View style={{ marginTop: 16 }}>
           <VisibilitySwitch priv={p.priv} onChange={p.setPriv} />
         </View>
@@ -284,6 +284,8 @@ function Confirm(p: {
           {p.priv ? 'Снимок увидите только вы — совпадения всё равно найдём' : 'Снимок увидят все, кто откроет это место и время на карте'}
         </Text>
       </ScrollView>
+      {/* подложка под строку статуса при прокрутке */}
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: D.paper }} />
     </KeyboardAvoidingView>
   );
 }
