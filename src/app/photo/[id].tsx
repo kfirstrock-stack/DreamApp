@@ -17,6 +17,7 @@ import Animated, {
   SlideInDown,
   SlideOutDown,
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
   withSequence,
   withSpring,
@@ -710,10 +711,9 @@ function DetailsSheet(props: SheetProps) {
     [peekH], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  const openness = () => {
-    'worklet';
-    return Math.min(1, Math.max(0, prog.value));
-  };
+  // open01, а не вложенный worklet openness(): иначе useAnimatedStyle не подписывается на prog
+  // и прозрачности застывают на первом кадре (шторка «Подробности» выглядит полуоткрытой)
+  const open01 = useDerivedValue(() => Math.min(1, Math.max(0, prog.value)));
   const sheetStyle = useAnimatedStyle(() => {
     const m = Math.max(0, sheetH.value - peekH);
     const away = Math.max(hideP.value, fullP.value, enter.value);
@@ -722,9 +722,9 @@ function DetailsSheet(props: SheetProps) {
       transform: [{ translateY: (1 - prog.value) * m + away * (peekH + 20) }],
     };
   });
-  const peekStyle = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, openness() * 2.5) }));
-  const bodyStyle = useAnimatedStyle(() => ({ opacity: Math.pow(openness(), 2) }));
-  const stampStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, openness() * 2 - 1) }));
+  const peekStyle = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, open01.value * 2.5) }));
+  const bodyStyle = useAnimatedStyle(() => ({ opacity: Math.pow(open01.value, 2) }));
+  const stampStyle = useAnimatedStyle(() => ({ opacity: Math.max(0, open01.value * 2 - 1) }));
 
   const taken = new Date(photo.taken_at);
   const n = people?.length ?? 0;
