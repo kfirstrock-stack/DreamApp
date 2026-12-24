@@ -28,7 +28,7 @@ export function TabBar({ active, onMap, onMoments, onAdd, onProfile }: Props) {
         <Animated.View layout={LAYOUT} style={[styles.item, on && styles.itemOn]}>
           <Icon name={icon} size={21} color={on ? D.ink : D.paper} />
           {on && (
-            <Animated.Text allowFontScaling={false} entering={FadeIn.duration(180)} exiting={FadeOut.duration(80)} style={styles.label}>
+            <Animated.Text maxFontSizeMultiplier={1.3} entering={FadeIn.duration(180)} exiting={FadeOut.duration(80)} style={styles.label}>
               {label}
             </Animated.Text>
           )}

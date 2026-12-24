@@ -132,14 +132,14 @@ export default function MomentScreen() {
             return (
               <Pressable key={w.s} onPress={() => setStart(w.s)} style={[styles.chip, on && styles.chipOn]}>
                 <Text style={[styles.chipTime, on && { color: D.paper }]}>{hm(new Date(w.s))}</Text>
-                <Text style={[styles.chipCount, { color: on ? D.sun : D.ink40 }]}>{w.n}</Text>
+                <Text style={[styles.chipCount, { color: on ? D.sun : D.ink60 }]}>{w.n}</Text>
               </Pressable>
             );
           })}
         </ScrollView>
 
         {photos !== null && inWindow.length === 0 && (
-          <Animated.Text allowFontScaling={false} entering={FadeIn} style={styles.empty}>
+          <Animated.Text maxFontSizeMultiplier={1.5} entering={FadeIn} style={styles.empty}>
             В эти 15 минут здесь никого. Загляните в соседние интервалы — они выше.
           </Animated.Text>
         )}

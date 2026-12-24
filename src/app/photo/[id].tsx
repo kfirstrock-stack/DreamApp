@@ -41,7 +41,7 @@ import type { Photo } from '@/lib/types';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const MON = ['ЯНВ', 'ФЕВ', 'МАР', 'АПР', 'МАЯ', 'ИЮН', 'ИЮЛ', 'АВГ', 'СЕН', 'ОКТ', 'НОЯ', 'ДЕК'];
-const stamp = (d: Date) => `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()} · ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const stamp = (d: Date) => `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const hm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const byTime = (a: Photo, b: Photo) => +new Date(a.taken_at) - +new Date(b.taken_at);
 const VIEWABILITY = { itemVisiblePercentThreshold: 60 };
@@ -195,7 +195,8 @@ export default function PhotoScreen() {
     setUi(!uiHidden);
   }, [sheetOpen, uiHidden, setUi]);
 
-  const peekH = Math.max(insets.bottom, 16) + 30; // в макете 64 pt на iPhone с «чёлкой»
+  // полоска «Подробности»: 28 pt ручка + текст; на SE (insets.bottom = 0) прежние 46 pt обрезали её снизу (QA 23.11)
+  const peekH = Math.max(insets.bottom + 30, 64); // в макете 64 pt на iPhone с «чёлкой»
   const [menu, setMenu] = useState<null | 'actions' | 'report'>(null);
 
   const chromeStyle = useAnimatedStyle(() => {
@@ -387,6 +388,7 @@ export default function PhotoScreen() {
           people={people}
           peekH={peekH}
           bottomInset={insets.bottom}
+          guest={!uid}
           hideP={hideP}
           fullP={fullP}
           hidden={uiHidden || full}
@@ -634,6 +636,7 @@ type SheetProps = {
   people: Photo[] | null;
   peekH: number;
   bottomInset: number;
+  guest: boolean;
   hideP: SharedValue<number>;
   fullP: SharedValue<number>;
   hidden: boolean;
@@ -645,7 +648,7 @@ type SheetProps = {
 
 function DetailsSheet(props: SheetProps) {
   const showOnMap = useShowPhotoOnMap();
-  const { photo, near, people, peekH, bottomInset, hideP, fullP, hidden, control } = props;
+  const { photo, near, people, peekH, bottomInset, guest, hideP, fullP, hidden, control } = props;
   // 13.10 (№ «слои накладываются»): открытость шторки храним сама по себе — 0 свёрнута, 1 открыта.
   // Раньше её вычисляли из высоты, и при смене кадра она «застревала» посередине: дата и автор просвечивали
   const sheetH = useSharedValue(0);
@@ -738,7 +741,7 @@ function DetailsSheet(props: SheetProps) {
             <Text style={styles.stampText}>{stamp(taken)}</Text>
           </Animated.View>
           <View
-            style={[styles.sheet, { paddingBottom: bottomInset + 12 }]}
+            style={[styles.sheet, { paddingBottom: Math.max(bottomInset, 16) + 12 }]}
             onLayout={(e) => {
               const first = sheetH.value === 0;
               sheetH.value = e.nativeEvent.layout.height;
@@ -799,7 +802,7 @@ function DetailsSheet(props: SheetProps) {
                 </View>
               ) : null}
               {photo.caption ? <Text style={styles.sCaption}>{photo.caption}</Text> : null}
-              {people && n === 0 && (
+              {people && n === 0 && !guest && (
                 <View style={styles.who}>
                   <View style={{ flex: 1, gap: 3, paddingLeft: 6 }}>
                     <Text style={styles.whoTitle} numberOfLines={1}>
@@ -925,7 +928,7 @@ function FullView({ photo, width, height, fullP, onClose }: { photo: Photo; widt
 function MenuRow({ icon, label, danger, chevron, onPress }: { icon?: IconName; label: string; danger?: boolean; chevron?: boolean; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.menuRow, pressed && { opacity: 0.6 }]}>
-      {icon && <Icon name={icon} size={22} color={danger ? D.sun : D.ink} />}
+      {icon && <Icon name={icon} size={22} color={danger ? D.error : D.ink} />}
       <Text style={[styles.menuText, danger && { color: D.error }]}>{label}</Text>
       {chevron && <Icon name="chevR" size={14} color={D.ink60} />}
     </Pressable>
@@ -970,7 +973,7 @@ const styles = StyleSheet.create({
   author: { fontFamily: F.sansSemi, fontSize: 15, color: D.white },
   sub: { fontFamily: F.sans, fontSize: 12, color: 'rgba(255,255,255,0.75)' },
   caption: { fontFamily: F.sans, fontSize: 14, lineHeight: 20, color: D.white },
-  sheetWrap: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  sheetWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 20, elevation: 20 },
   stamp: { position: 'absolute', left: 16, top: -36, backgroundColor: 'rgba(15,14,12,0.55)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   stampText: { fontFamily: F.mono, fontSize: 11, color: D.paper, letterSpacing: 0.6 },
   sheet: { backgroundColor: D.night2, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20 },

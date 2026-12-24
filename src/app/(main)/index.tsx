@@ -701,6 +701,9 @@ export default function MapScreen() {
   const isToday = isCurrentRange(step, start);
   const clockStep = step === '15m' || step === 'hour';
   const sheetBottom = Math.max(insets.bottom, 12) + TAB_BAR_SPACE;
+  // iPad: поиск и карточка времени не шире 600 pt, по центру (QA 23.11)
+  const wide = size.w > 632;
+  const wideInset = wide ? (size.w - 600) / 2 : null;
 
   return (
     <View style={styles.root} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
@@ -745,7 +748,7 @@ export default function MapScreen() {
       )}
 
       {/* Верх: поиск (название места) и слои — B1 */}
-      <View style={[styles.top, { top: insets.top + 8 }]} pointerEvents="box-none">
+      <View style={[styles.top, { top: insets.top + 8 }, wideInset != null && { left: wideInset, right: wideInset }]} pointerEvents="box-none">
         {mapOrigin && (
           <Pressable
             onPress={returnToMapOrigin}
@@ -855,7 +858,7 @@ export default function MapScreen() {
       {/* Карточка шкалы времени: полная (S1), компактная (S2) или одна строка (S3) */}
       <Animated.View
         layout={LinearTransition.springify().damping(SHEET_SPRING.damping).stiffness(SHEET_SPRING.stiffness).mass(SHEET_SPRING.mass)}
-        style={[styles.sheet, mode === 'mini' && styles.sheetMini, { bottom: sheetBottom }, sheetDragStyle]}
+        style={[styles.sheet, mode === 'mini' && styles.sheetMini, { bottom: sheetBottom }, wideInset != null && { left: wideInset, right: wideInset }, sheetDragStyle]}
         onLayout={(e) => setSheet({ y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height })}
       >
         <ScaleGrip mode={mode} onTap={gripTap} onSwipe={gripSwipe} nudge={nudge && mode === 'full'} drag={sheetDrag} />

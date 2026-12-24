@@ -85,7 +85,7 @@ function Group({ items }: { items: Match[] }) {
                   {sub}
                 </Text>
               </View>
-              <Icon name="chevR" size={18} color={D.ink40} />
+              <Icon name="chevR" size={18} color={D.ink60} />
             </Pressable>
           </View>
         );

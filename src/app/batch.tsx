@@ -140,7 +140,7 @@ export default function BatchReview() {
         <Text style={styles.title}>Проверьте снимки</Text>
         <Text style={styles.meta}>{meta}</Text>
         {note && (
-          <Animated.Text entering={FadeIn} exiting={FadeOut} style={styles.note} allowFontScaling={false}>
+          <Animated.Text entering={FadeIn} exiting={FadeOut} style={styles.note} maxFontSizeMultiplier={1.5}>
             {note}
           </Animated.Text>
         )}
@@ -268,15 +268,10 @@ function Row({ it, dup, last, onRemove, onPlace, onTime }: { it: BatchItem; dup:
   );
   return (
     <View style={styles.row}>
-      {missing ? (
-        <Pressable onPress={missing === 'place' ? onPlace : onTime} style={styles.rowMain} accessibilityRole="button" accessibilityLabel={label}>
-          {body}
-        </Pressable>
-      ) : (
-        <View style={styles.rowMain} accessible accessibilityLabel={label}>
-          {body}
-        </View>
-      )}
+      {/* QA iOS 23.11: тап по строке с местом и временем тоже открывает выбор времени */}
+      <Pressable onPress={missing === 'place' ? onPlace : onTime} style={styles.rowMain} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={missing ? undefined : 'Изменить время'}>
+        {body}
+      </Pressable>
       <Pressable onPress={onRemove} style={styles.remove} accessibilityRole="button" accessibilityLabel={`Убрать из пачки: ${missing ? `снимок ${time}` : title}`}>
         <Icon name="close" size={20} color={D.ink60} />
       </Pressable>

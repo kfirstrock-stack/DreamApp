@@ -25,6 +25,10 @@ import { Icon } from '@/components/Icon';
 import { D, F } from '@/lib/design';
 import { setAuthFromWelcome } from '@/lib/onboarding';
 
+/** iPad: колонка не шире 600 pt, по центру (QA 23.11) */
+const CONTENT_MAX = 600;
+const wideCol = (width: number) => (width > CONTENT_MAX + 64 ? { left: (width - CONTENT_MAX) / 2 + 32, right: (width - CONTENT_MAX) / 2 + 32 } : null);
+
 const ART = {
   a1: require('../../assets/onboarding/a1-photo.jpg'),
   a2map: require('../../assets/onboarding/a2-map.png'),
@@ -228,15 +232,17 @@ function Bottom({ progress, onNext }: { progress: P; onNext: () => void }) {
   // Круглая стрелка на пути к A3 вытягивается влево в длинную кнопку «Начать» (как в макете A3)
   const word = useSharedValue<Word>({ w: 0, x: [], cw: [] });
   const dots = useAnimatedStyle(() => ({ opacity: interpolate(progress.value, [1, 1.35], [1, 0], Extrapolation.CLAMP) }));
+  const colW = Math.min(width, CONTENT_MAX + 64);
   const btn = useAnimatedStyle(() => {
     const v = Math.min(1, Math.max(0, progress.value - 1));
     const k = v < 0.5 ? 4 * v * v * v : 1 - Math.pow(-2 * v + 2, 3) / 2; // плавный разгон и мягкая посадка
     const h = 60 - 6 * k;
     return {
-      width: 60 + (width - 64 - 60) * k,
+      width: 60 + (colW - 64 - 60) * k,
       height: h,
       borderRadius: h / 2,
-      bottom: insets.bottom - 4 + 6 * k,
+      // SE и другие экраны без home-индикатора (insets.bottom = 0): отступ снизу не меньше 16 pt (QA 23.11)
+      bottom: Math.max(insets.bottom - 4, 16) + 6 * k,
     };
   });
   // Стрелка «пишет» слово: чуть отходит назад, уменьшается до размера букв и пролетает слева направо —
@@ -256,14 +262,14 @@ function Bottom({ progress, onNext }: { progress: P; onNext: () => void }) {
   });
   return (
     <>
-      <Animated.View pointerEvents="none" style={[styles.dotsRow, { bottom: insets.bottom - 4 }, dots]}>
+      <Animated.View pointerEvents="none" style={[styles.dotsRow, { bottom: Math.max(insets.bottom - 4, 16) }, width > CONTENT_MAX + 64 && { left: (width - CONTENT_MAX) / 2 + 32 }, dots]}>
         <View style={styles.dots}>
           {[0, 1, 2].map((k) => (
             <Dot key={k} progress={progress} k={k} />
           ))}
         </View>
       </Animated.View>
-      <Animated.View style={[styles.morph, btn]}>
+      <Animated.View style={[styles.morph, btn, width > CONTENT_MAX + 64 && { right: (width - CONTENT_MAX) / 2 + 32 }]}>
         <Pressable onPress={onNext} style={({ pressed }) => [styles.morphPress, pressed && { opacity: 0.88 }]} accessibilityRole="button" accessibilityLabel={cta}>
           <View style={styles.morphCenter} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
             <View style={styles.word} onLayout={(e) => (word.value = { ...word.value, w: e.nativeEvent.layout.width })}>
@@ -292,7 +298,7 @@ function TextBlock({ progress, i, width, bottom, onLayout, children }: {
   const s2 = useLayer(progress, i, width, { k: 1.4, fade: 0.65 });
   const s3 = useLayer(progress, i, width, { k: 1.6, fade: 0.65 });
   return (
-    <View onLayout={onLayout} pointerEvents="none" style={[styles.textBlock, { bottom }]}>
+    <View onLayout={onLayout} pointerEvents="none" style={[styles.textBlock, { bottom }, wideCol(width)]}>
       <Animated.View style={s0}>{parts[0]}</Animated.View>
       <Animated.View style={s1}>{parts[1]}</Animated.View>
       <Animated.View style={s2}>{parts[2]}</Animated.View>
@@ -321,7 +327,7 @@ function A1({ progress, width }: { progress: P; width: number }) {
         </Animated.View>
       </Animated.View>
       <TextBlock progress={progress} i={0} width={width} bottom={insets.bottom + 94}>
-        <Text style={styles.step}>01 / 03</Text>
+        <Text style={[styles.step, { color: 'rgba(244,239,230,0.6)' }]}>01 / 03</Text>
         <Text style={[styles.title, { color: D.paper }]}>Каждое место помнит всех, кто там был</Text>
         <Text style={[styles.body, { color: 'rgba(244,239,230,0.62)' }]}>Glimika — живая история мест в фотографиях людей, которые там были.</Text>
       </TextBlock>
@@ -373,7 +379,8 @@ function A3({ progress, width }: { progress: P; width: number }) {
       </Animated.View>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, link]}>
         <Image source={ART.a3dash} style={at(119.2, 359.4, 161.67, 49.67)} contentFit="contain" />
-        <View style={[at(132, 404, 160, 36), styles.chipWrap]}>
+        {/* SE 375 pt: ширина обёртки не меньше натуральной ширины чипа, иначе текст режется многоточием (QA 23.11) */}
+        <View style={[at(132, 404, 160, 36), styles.chipWrap, { width: Math.max(160 * s, 170) }]}>
           <View style={[styles.chip, { transform: [{ scale: s }] }]}>
             <Text style={styles.chipText} numberOfLines={1}>≈ 60 м · 2 минуты</Text>
           </View>
