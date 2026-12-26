@@ -1,0 +1,267 @@
+import { supabase } from './supabase';
+import type { Bounds } from './types';
+
+/** Эпохи архива — те же строки, что в history_items.era, в хронологическом порядке */
+export const HISTORY_ERAS = [
+  'Империя до 1917',
+  'Революция и 1920-е',
+  '1930-е',
+  'Блокада 1941–1944',
+  'Послевоенный Ленинград',
+  '1960–80-е',
+  '1990-е',
+  '2000-е',
+  '2010-е',
+  '2020-е',
+] as const;
+
+export type HistoryEra = (typeof HISTORY_ERAS)[number];
+
+/** Лёгкая строка маркера: одна точка, представитель — самый ранний снимок */
+export type HistoryPin = {
+  id: string;
+  lat: number;
+  lon: number;
+  year: number | null;
+  year_from: number;
+  year_to: number;
+  year_label: string;
+  era: string | null;
+  title_ru: string;
+  thumb_url: string | null;
+  place_key: string | null;
+  place_name_ru: string | null;
+  event_key: string | null;
+  coord_precision: string | null;
+  point_count: number;
+  item_ids: string[];
+};
+
+export type HistoryPlace = {
+  place_key: string;
+  name_ru: string;
+  history_ru: string | null;
+  history_url: string | null;
+  history_source: string | null;
+};
+
+export type HistoryEvent = {
+  event_key: string;
+  name_ru: string;
+  history_ru: string | null;
+  history_url: string | null;
+  history_source: string | null;
+};
+
+export type HistoryAlbum = {
+  album_id: string;
+  type: 'place' | 'event';
+  place_key: string | null;
+  event_key: string | null;
+  title_ru: string;
+  intro_ru: string | null;
+  intro_source_url: string | null;
+  intro_license: string | null;
+  cover_item_id: string | null;
+  item_count: number | null;
+  year_min: number | null;
+  year_max: number | null;
+};
+
+export type HistoryItem = {
+  id: string;
+  place_key: string | null;
+  event_key: string | null;
+  place_name_ru: string | null;
+  title_ru: string;
+  description_ru: string | null;
+  year: number | null;
+  year_from: number;
+  year_to: number;
+  year_label: string;
+  era: string | null;
+  lat: number;
+  lon: number;
+  thumb_url: string | null;
+  original_url: string | null;
+  source_page_url: string | null;
+  width: number | null;
+  height: number | null;
+  author: string | null;
+  license: string | null;
+  attribution_text: string | null;
+  place: HistoryPlace | null;
+  event: HistoryEvent | null;
+};
+
+const pinCache = new Map<string, HistoryPin[]>();
+const itemCache = new Map<string, HistoryItem>();
+const placeCache = new Map<string, HistoryPlace>();
+const eventCache = new Map<string, HistoryEvent>();
+const albumCache = new Map<string, HistoryAlbum[]>();
+const albumItemsCache = new Map<string, string[]>();
+
+const pinKey = (b: Bounds, eras: string[] | null, limit: number) =>
+  `${b.minLat.toFixed(3)}|${b.minLng.toFixed(3)}|${b.maxLat.toFixed(3)}|${b.maxLng.toFixed(3)}|${(eras ?? []).join(',')}|${limit}`;
+
+const ITEM_SELECT =
+  'id,place_key,event_key,place_name_ru,title_ru,description_ru,year,year_from,year_to,year_label,era,lat,lon,thumb_url,original_url,source_page_url,width,height,author,license,attribution_text';
+
+function asIds(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String);
+  return [];
+}
+
+function flattenPin(row: Record<string, unknown>): HistoryPin {
+  return {
+    id: String(row.id),
+    lat: Number(row.lat),
+    lon: Number(row.lon),
+    year: row.year == null ? null : Number(row.year),
+    year_from: Number(row.year_from),
+    year_to: Number(row.year_to),
+    year_label: String(row.year_label ?? ''),
+    era: row.era == null ? null : String(row.era),
+    title_ru: String(row.title_ru ?? ''),
+    thumb_url: row.thumb_url == null ? null : String(row.thumb_url),
+    place_key: row.place_key == null ? null : String(row.place_key),
+    place_name_ru: row.place_name_ru == null ? null : String(row.place_name_ru),
+    event_key: row.event_key == null ? null : String(row.event_key),
+    coord_precision: row.coord_precision == null ? null : String(row.coord_precision),
+    point_count: Number(row.point_count ?? 1),
+    item_ids: asIds(row.item_ids),
+  };
+}
+
+/** Архивные точки в видимой области. p_grouped=true — стопка на координату, снимки по годам. */
+export async function fetchHistoryInView(b: Bounds, eras: string[] | null = null, limit = 1000): Promise<HistoryPin[]> {
+  const key = pinKey(b, eras, limit);
+  const hit = pinCache.get(key);
+  if (hit) return hit;
+  const { data, error } = await supabase.rpc('history_in_view', {
+    min_lat: b.minLat,
+    min_lng: b.minLng,
+    max_lat: b.maxLat,
+    max_lng: b.maxLng,
+    p_year_from: null,
+    p_year_to: null,
+    p_eras: eras && eras.length ? eras : null,
+    max_rows: limit,
+    p_grouped: true,
+  });
+  if (error) throw error;
+  const list = ((data ?? []) as Record<string, unknown>[]).map(flattenPin);
+  pinCache.set(key, list);
+  return list;
+}
+
+export function cachedHistoryPins(b: Bounds, eras: string[] | null, limit = 1000) {
+  return pinCache.get(pinKey(b, eras, limit));
+}
+
+async function fetchPlaces(keys: string[]): Promise<Map<string, HistoryPlace>> {
+  const missing = keys.filter((k) => k && !placeCache.has(k));
+  if (missing.length) {
+    const { data, error } = await supabase
+      .from('history_places')
+      .select('place_key,name_ru,history_ru,history_url,history_source')
+      .in('place_key', missing);
+    if (error) throw error;
+    for (const row of (data ?? []) as HistoryPlace[]) placeCache.set(row.place_key, row);
+  }
+  const map = new Map<string, HistoryPlace>();
+  for (const k of keys) {
+    const p = placeCache.get(k);
+    if (p) map.set(k, p);
+  }
+  return map;
+}
+
+async function fetchEvents(keys: string[]): Promise<Map<string, HistoryEvent>> {
+  const missing = keys.filter((k) => k && !eventCache.has(k));
+  if (missing.length) {
+    const { data, error } = await supabase
+      .from('history_events')
+      .select('event_key,name_ru,history_ru,history_url,history_source')
+      .in('event_key', missing);
+    if (error) throw error;
+    for (const row of (data ?? []) as HistoryEvent[]) eventCache.set(row.event_key, row);
+  }
+  const map = new Map<string, HistoryEvent>();
+  for (const k of keys) {
+    const e = eventCache.get(k);
+    if (e) map.set(k, e);
+  }
+  return map;
+}
+
+function attach(row: Omit<HistoryItem, 'place' | 'event'>, places: Map<string, HistoryPlace>, events: Map<string, HistoryEvent>): HistoryItem {
+  const item: HistoryItem = {
+    ...row,
+    place: row.place_key ? places.get(row.place_key) ?? null : null,
+    event: row.event_key ? events.get(row.event_key) ?? null : null,
+  };
+  itemCache.set(item.id, item);
+  return item;
+}
+
+/** Полные карточки снимков в том же порядке, что ids (годы стопки). */
+export async function fetchHistoryItems(ids: string[]): Promise<HistoryItem[]> {
+  if (!ids.length) return [];
+  const missing = ids.filter((id) => !itemCache.has(id));
+  if (missing.length) {
+    const { data, error } = await supabase.from('history_items').select(ITEM_SELECT).in('id', missing);
+    if (error) throw error;
+    const rows = (data ?? []) as Omit<HistoryItem, 'place' | 'event'>[];
+    const places = await fetchPlaces([...new Set(rows.map((r) => r.place_key).filter((k): k is string => !!k))]);
+    const events = await fetchEvents([...new Set(rows.map((r) => r.event_key).filter((k): k is string => !!k))]);
+    for (const row of rows) attach(row, places, events);
+  }
+  return ids.map((id) => itemCache.get(id)).filter((x): x is HistoryItem => !!x);
+}
+
+export function cachedHistoryItem(id: string) {
+  return itemCache.get(id);
+}
+
+/** Альбомы места и события — чипы в шторке. */
+export async function fetchHistoryAlbums(placeKey: string | null, eventKey: string | null): Promise<HistoryAlbum[]> {
+  const key = `${placeKey ?? ''}|${eventKey ?? ''}`;
+  const hit = albumCache.get(key);
+  if (hit) return hit;
+  if (!placeKey && !eventKey) return [];
+  const select =
+    'album_id,type,place_key,event_key,title_ru,intro_ru,intro_source_url,intro_license,cover_item_id,item_count,year_min,year_max';
+  const jobs = [];
+  if (placeKey) jobs.push(supabase.from('history_albums').select(select).eq('place_key', placeKey));
+  if (eventKey) jobs.push(supabase.from('history_albums').select(select).eq('event_key', eventKey));
+  const results = await Promise.all(jobs);
+  const seen = new Set<string>();
+  const list: HistoryAlbum[] = [];
+  for (const { data, error } of results) {
+    if (error) throw error;
+    for (const row of (data ?? []) as HistoryAlbum[]) {
+      if (seen.has(row.album_id)) continue;
+      seen.add(row.album_id);
+      list.push(row);
+    }
+  }
+  list.sort((a, b) => a.type.localeCompare(b.type) || a.title_ru.localeCompare(b.title_ru, 'ru'));
+  albumCache.set(key, list);
+  return list;
+}
+
+/** Снимки альбома по position — для чипа «другие годы». */
+export async function fetchHistoryAlbumItemIds(albumId: string): Promise<string[]> {
+  const hit = albumItemsCache.get(albumId);
+  if (hit) return hit;
+  const { data, error } = await supabase.from('history_album_items').select('item_id,position').eq('album_id', albumId).order('position');
+  if (error) throw error;
+  const ids = ((data ?? []) as { item_id: string }[]).map((r) => r.item_id);
+  albumItemsCache.set(albumId, ids);
+  return ids;
+}
+
+export function historyImageUrl(item: { original_url?: string | null; thumb_url?: string | null }) {
+  return item.original_url || item.thumb_url || null;
+}

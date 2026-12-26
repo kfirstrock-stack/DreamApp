@@ -1,0 +1,351 @@
+import { Image } from 'expo-image';
+import * as WebBrowser from 'expo-web-browser';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
+import { Text } from '@/components/ui/Text';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SheetGrab } from '@/components/ui/SheetGrab';
+import { D, F, SHEET_SPRING } from '@/lib/design';
+import {
+  fetchHistoryAlbumItemIds,
+  fetchHistoryAlbums,
+  fetchHistoryItems,
+  historyImageUrl,
+  type HistoryAlbum,
+  type HistoryItem,
+} from '@/lib/history';
+
+type Props = {
+  itemIds: string[];
+  startId?: string;
+  onClose: () => void;
+};
+
+const openUrl = (url: string | null | undefined) => {
+  if (!url) return;
+  WebBrowser.openBrowserAsync(url).catch(() => {});
+};
+
+export function HistorySheet({ itemIds, startId, onClose }: Props) {
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const wide = width > 632;
+  const pageW = wide ? 600 : width;
+  const [ids, setIds] = useState(itemIds);
+  const [pointIds] = useState(itemIds);
+  const [items, setItems] = useState<HistoryItem[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [index, setIndex] = useState(() => Math.max(0, itemIds.indexOf(startId ?? itemIds[0] ?? '')));
+  const [albums, setAlbums] = useState<HistoryAlbum[]>([]);
+  const [albumId, setAlbumId] = useState<string | null>(null);
+  const listRef = useRef<FlatList<HistoryItem>>(null);
+
+  const y = useSharedValue(height);
+  const shade = useSharedValue(0);
+  const closing = useSharedValue(false);
+
+  useEffect(() => {
+    y.value = withSpring(0, SHEET_SPRING);
+    shade.value = withTiming(1, { duration: 180 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const load = useCallback(async (nextIds: string[], keepId?: string) => {
+    setFailed(false);
+    setItems(null);
+    try {
+      const list = await fetchHistoryItems(nextIds);
+      setItems(list);
+      const i = Math.max(0, list.findIndex((x) => x.id === (keepId ?? nextIds[0])));
+      setIndex(i === -1 ? 0 : i);
+      requestAnimationFrame(() => listRef.current?.scrollToIndex({ index: i === -1 ? 0 : i, animated: false }));
+    } catch {
+      setFailed(true);
+      setItems([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    load(ids, startId);
+  }, [ids, load, startId]);
+
+  const current = items?.[index] ?? null;
+
+  useEffect(() => {
+    if (!current) {
+      setAlbums([]);
+      return;
+    }
+    let cancelled = false;
+    fetchHistoryAlbums(current.place_key, current.event_key)
+      .then((list) => {
+        if (!cancelled) setAlbums(list);
+      })
+      .catch(() => {
+        if (!cancelled) setAlbums([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [current?.place_key, current?.event_key]);
+
+  const close = (then?: () => void) => {
+    if (closing.value) return;
+    closing.value = true;
+    shade.value = withTiming(0, { duration: 200 });
+    y.value = withTiming(height, { duration: 220 });
+    setTimeout(then ?? onClose, 230);
+  };
+  const closeBySwipe = () => close();
+
+  const pan = Gesture.Pan()
+    .activeOffsetY(8)
+    .failOffsetX([-24, 24])
+    .onUpdate((e) => {
+      if (!closing.value) y.value = Math.max(0, e.translationY);
+    })
+    .onEnd((e) => {
+      if (e.translationY > 90 || e.velocityY > 700) scheduleOnRN(closeBySwipe);
+      else y.value = withSpring(0, SHEET_SPRING);
+    });
+  const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+  const dimStyle = useAnimatedStyle(() => ({ opacity: shade.value }));
+
+  const onPage = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const i = Math.round(e.nativeEvent.contentOffset.x / pageW);
+    if (i !== index && i >= 0 && i < (items?.length ?? 0)) setIndex(i);
+  };
+
+  const pickAlbum = async (album: HistoryAlbum) => {
+    if (albumId === album.album_id) {
+      setAlbumId(null);
+      setIds(pointIds);
+      return;
+    }
+    try {
+      const next = await fetchHistoryAlbumItemIds(album.album_id);
+      if (!next.length) return;
+      setAlbumId(album.album_id);
+      setIds(next);
+    } catch {
+      setFailed(true);
+    }
+  };
+
+  const photoH = Math.min(280, Math.round(pageW * 0.72));
+  const attr = current?.attribution_text?.trim() || '';
+  const showAuthor = !!current?.author && !attr.includes(current.author);
+  const showLicense = !!current?.license && !attr.toLowerCase().includes(current.license.toLowerCase());
+
+  return (
+    <View style={styles.wrap}>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.dim, dimStyle]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => close()} accessibilityLabel="Закрыть" />
+      </Animated.View>
+      <GestureDetector gesture={pan}>
+        <Animated.View
+          style={[
+            styles.sheet,
+            { paddingBottom: Math.max(insets.bottom, 16) + 12, maxHeight: height - insets.top - 24 },
+            wide && { width: 600, alignSelf: 'center' },
+            sheetStyle,
+          ]}
+        >
+          <SheetGrab />
+          {items == null ? (
+            <View style={styles.wait}>
+              <ActivityIndicator color={D.ink60} />
+            </View>
+          ) : failed || !items.length ? (
+            <View style={styles.wait}>
+              <Text style={styles.muted}>Не получилось загрузить архивный снимок. Проверьте интернет.</Text>
+              <Pressable onPress={() => load(ids, current?.id)} style={styles.retry} accessibilityRole="button">
+                <Text style={styles.retryText}>Повторить</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <>
+              <View style={{ height: photoH }}>
+                <FlatList
+                  ref={listRef}
+                  data={items}
+                  keyExtractor={(it) => it.id}
+                  horizontal
+                  pagingEnabled
+                  showsHorizontalScrollIndicator={false}
+                  onMomentumScrollEnd={onPage}
+                  getItemLayout={(_, i) => ({ length: pageW, offset: pageW * i, index: i })}
+                  initialScrollIndex={Math.min(index, Math.max(0, items.length - 1))}
+                  renderItem={({ item }) => {
+                    const uri = historyImageUrl(item);
+                    return (
+                      <View style={{ width: pageW, height: photoH, paddingHorizontal: 24 }}>
+                        <View style={styles.photoFrame}>
+                          {uri ? (
+                            <Image source={{ uri }} style={styles.photo} contentFit="cover" cachePolicy="memory-disk" recyclingKey={item.id} />
+                          ) : (
+                            <View style={[styles.photo, { backgroundColor: D.paper2 }]} />
+                          )}
+                          <View pointerEvents="none" style={styles.sepia} />
+                        </View>
+                      </View>
+                    );
+                  }}
+                />
+              </View>
+              <ScrollView style={styles.scroll} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+                <Text style={styles.kicker}>
+                  {current?.year_label}
+                  {items.length > 1 ? `  ·  ${index + 1} / ${items.length}` : ''}
+                </Text>
+                <Text style={styles.title}>{current?.title_ru}</Text>
+                {!!current?.place_name_ru && <Text style={styles.place}>{current.place_name_ru}</Text>}
+                {!!current?.description_ru && (
+                  <Text style={styles.block} selectable>
+                    {current.description_ru}
+                  </Text>
+                )}
+                {!!current?.place?.history_ru && (
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>История места</Text>
+                    <Text style={styles.block} selectable>
+                      {current.place.history_ru}
+                    </Text>
+                    {!!current.place.history_url && (
+                      <Pressable onPress={() => openUrl(current.place?.history_url)} hitSlop={8} style={styles.linkHit}>
+                        <Text style={styles.link}>Википедия · {current.place.history_source ?? 'CC BY-SA'}</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                )}
+                {!!current?.event && (
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>{current.event.name_ru}</Text>
+                    {!!current.event.history_ru && (
+                      <Text style={styles.block} selectable>
+                        {current.event.history_ru}
+                      </Text>
+                    )}
+                    {!!current.event.history_url && (
+                      <Pressable onPress={() => openUrl(current.event?.history_url)} hitSlop={8} style={styles.linkHit}>
+                        <Text style={styles.link}>Источник события</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                )}
+                {albums.length > 0 && (
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>Альбомы</Text>
+                    <View style={styles.chips}>
+                      {albumId && (
+                        <Pressable onPress={() => { setAlbumId(null); setIds(pointIds); }} style={styles.albumChip} accessibilityRole="button">
+                          <Text style={styles.albumChipText}>Снимки этой точки</Text>
+                        </Pressable>
+                      )}
+                      {albums.map((a) => {
+                        const on = albumId === a.album_id;
+                        return (
+                          <Pressable
+                            key={a.album_id}
+                            onPress={() => pickAlbum(a)}
+                            style={[styles.albumChip, on && styles.albumChipOn]}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: on }}
+                          >
+                            <Text style={[styles.albumChipText, on && { color: D.white }]}>{a.title_ru}</Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                )}
+                <View style={styles.attr}>
+                  {showAuthor && (
+                    <Text style={styles.attrLine} selectable>
+                      Автор: {current?.author}
+                    </Text>
+                  )}
+                  {showLicense && (
+                    <Text style={styles.attrLine} selectable>
+                      Лицензия: {current?.license}
+                    </Text>
+                  )}
+                  {!!attr && (
+                    <Text style={styles.attrLine} selectable>
+                      {attr}
+                    </Text>
+                  )}
+                  {!attr && !showAuthor && !showLicense && (
+                    <Text style={styles.attrLine} selectable>
+                      {[current?.author, current?.license].filter(Boolean).join(', ') || 'Wikimedia Commons'}
+                    </Text>
+                  )}
+                  <Pressable
+                    onPress={() => openUrl(current?.source_page_url)}
+                    disabled={!current?.source_page_url}
+                    hitSlop={8}
+                    style={styles.linkHit}
+                    accessibilityRole="link"
+                    accessibilityLabel="Wikimedia Commons"
+                  >
+                    <Text style={styles.link}>Wikimedia Commons</Text>
+                  </Pressable>
+                </View>
+              </ScrollView>
+            </>
+          )}
+        </Animated.View>
+      </GestureDetector>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end', zIndex: 3200, elevation: 55 },
+  dim: { backgroundColor: 'rgba(22,19,15,0.45)' },
+  sheet: { backgroundColor: D.paper, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 10 },
+  wait: { minHeight: 180, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, gap: 16 },
+  muted: { fontFamily: F.sans, fontSize: 14, lineHeight: 20, color: D.ink60, textAlign: 'center' },
+  retry: { minHeight: 44, paddingHorizontal: 16, justifyContent: 'center' },
+  retryText: { fontFamily: F.sansSemi, fontSize: 15, color: D.ink },
+  photoFrame: { flex: 1, borderRadius: 18, overflow: 'hidden', backgroundColor: '#E8D3A8', borderWidth: 3, borderColor: '#E8D3A8' },
+  photo: { width: '100%', height: '100%' },
+  sepia: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(112, 66, 20, 0.22)' },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  body: { paddingHorizontal: 24, paddingTop: 14, paddingBottom: 12, gap: 8 },
+  kicker: { fontFamily: F.mono, fontSize: 12, color: D.ink60, letterSpacing: 0.4 },
+  title: { fontFamily: F.serif, fontSize: 24, lineHeight: 30, color: D.ink },
+  place: { fontFamily: F.sansMedium, fontSize: 14, color: D.ink60 },
+  block: { fontFamily: F.sans, fontSize: 15, lineHeight: 22, color: D.ink },
+  section: { marginTop: 8, gap: 6 },
+  sectionTitle: { fontFamily: F.sansSemi, fontSize: 15, color: D.ink },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  albumChip: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: D.line,
+    backgroundColor: D.white,
+    justifyContent: 'center',
+  },
+  albumChipOn: { backgroundColor: D.ink, borderColor: D.ink },
+  albumChipText: { fontFamily: F.sansMedium, fontSize: 13, color: D.ink },
+  attr: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: D.line, gap: 4 },
+  attrLine: { fontFamily: F.sans, fontSize: 13, lineHeight: 18, color: D.ink60 },
+  linkHit: { minHeight: 44, justifyContent: 'center' },
+  link: { fontFamily: F.sansSemi, fontSize: 14, color: D.sunBtn, textDecorationLine: 'underline' },
+});

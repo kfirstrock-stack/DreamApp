@@ -13,8 +13,11 @@ import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, SlideInDown, S
 import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/Icon';
+import { HistoryLayer } from '@/components/map/HistoryLayer';
 import { HALO, MomentLayer, PIN, type Pin } from '@/components/map/MomentLayer';
 import { RecentSheet } from '@/components/map/RecentSheet';
+import { EraChips } from '@/components/history/EraChips';
+import { HistorySheet } from '@/components/history/HistorySheet';
 import { UploadBanner } from '@/components/map/UploadBanner';
 import { StackFan } from '@/components/map/StackFan';
 import { RollingTime } from '@/components/time/RollingTime';
@@ -32,6 +35,7 @@ import { currentPosition, locateAlert, requestCurrentPosition } from '@/lib/loca
 import { openPhotoFeed } from '@/lib/feed';
 import { hideSplash, isOnboarded } from '@/lib/onboarding';
 import { project, regionBounds, regionRadiusM, type MapRegion } from '@/lib/geo';
+import { cachedHistoryPins, fetchHistoryInView, type HistoryPin } from '@/lib/history';
 import { fetchLatestIn, fetchPhotosV2, getFreshAdded, getFreshPhotos, onFreshPhotos, settleFreshPhotos } from '@/lib/photos';
 import {
   STEPS, bigLabel, bucketCount, bucketIndex, bucketStart, clock, emptyRangeTitle, isCurrentRange, momentSuffix, position,
@@ -89,6 +93,8 @@ const distM = (a: number, b: number, c: number, d: number) => {
 };
 const START: MapRegion = { latitude: 59.9341, longitude: 30.3061, latitudeDelta: 0.009, longitudeDelta: 0.009 };
 const LAST_REGION_KEY = 'dreamapp.lastMapRegion';
+const HISTORY_ON_KEY = 'dreamapp.historyLayer';
+const HISTORY_LIMIT = 1200;
 // Название места в поиске — только при близком масштабе (примерно район); дальше — «Найти место»
 const PLACE_NAME_MAX_DELTA = 0.03;
 
@@ -157,6 +163,10 @@ export default function MapScreen() {
   const anchor = useRef(new Date());
   const [mapStyle, setMapStyle] = useState<MapStyle>(mapStylePref);
   const [layers, setLayers] = useState(false);
+  const [historyOn, setHistoryOn] = useState(false);
+  const [historyEras, setHistoryEras] = useState<string[]>([]);
+  const [historyPins, setHistoryPins] = useState<HistoryPin[]>([]);
+  const [historySheet, setHistorySheet] = useState<HistoryPin | null>(null);
   const [dateSheet, setDateSheet] = useState(false); // B3 · «Когда?»
   const [recent, setRecent] = useState(false); // B1 · «Последние моменты» (12.10)
   const indexSV = useSharedValue(index);
@@ -430,6 +440,44 @@ export default function MapScreen() {
       else setReload((k) => k + 1);
     }, [goTo, flyTo]),
   );
+
+  useEffect(() => {
+    AsyncStorage.getItem(HISTORY_ON_KEY)
+      .then((v) => {
+        if (v === '1') setHistoryOn(true);
+      })
+      .catch(() => {});
+  }, []);
+  const toggleHistory = (on: boolean) => {
+    setHistoryOn(on);
+    AsyncStorage.setItem(HISTORY_ON_KEY, on ? '1' : '0').catch(() => {});
+    if (!on) {
+      setHistorySheet(null);
+      setHistoryPins([]);
+    }
+  };
+
+  // Архив: стопки в области, с задержкой после остановки карты
+  useEffect(() => {
+    if (!historyOn) return;
+    let cancelled = false;
+    const eras = historyEras.length ? historyEras : null;
+    const b = regionBounds(region, 1.6);
+    const cached = cachedHistoryPins(b, eras, HISTORY_LIMIT);
+    if (cached) setHistoryPins(cached);
+    const t = setTimeout(async () => {
+      try {
+        const list = await fetchHistoryInView(b, eras, HISTORY_LIMIT);
+        if (!cancelled) setHistoryPins(list);
+      } catch {
+        if (!cancelled && !cached) setHistoryPins([]);
+      }
+    }, cached ? 400 : 180);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [historyOn, historyEras, region]);
 
   // Все фото выбранного диапазона в области (с запасом): из кэша — сразу, с сервера — следом
   useEffect(() => {
@@ -715,6 +763,7 @@ export default function MapScreen() {
   const isToday = isCurrentRange(step, start);
   const clockStep = step === '15m' || step === 'hour';
   const sheetBottom = Math.max(insets.bottom, 12) + TAB_BAR_SPACE;
+  const eraBand = historyOn ? 52 : 0;
   // iPad: поиск и карточка времени не шире 600 pt, по центру (QA 23.11)
   const wide = size.w > 632;
   const wideInset = wide ? (size.w - 600) / 2 : null;
@@ -759,8 +808,13 @@ export default function MapScreen() {
       />
 
       {/* E1: без сети сохранённые снимки приглушены */}
+      {size.w > 0 && historyOn && (
+        <View style={[StyleSheet.absoluteFill, { zIndex: 1 }, offline && { opacity: 0.55 }]} pointerEvents="box-none">
+          <HistoryLayer pins={historyPins} region={regionSV} width={size.w} height={size.h} onPress={setHistorySheet} />
+        </View>
+      )}
       {size.w > 0 && (
-        <View style={[StyleSheet.absoluteFill, offline && { opacity: 0.55 }]} pointerEvents="box-none">
+        <View style={[StyleSheet.absoluteFill, { zIndex: 2 }, offline && { opacity: 0.55 }]} pointerEvents="box-none">
           <MomentLayer pins={pins} region={regionSV} width={size.w} height={size.h} now={now} onPress={onPinPress} />
         </View>
       )}
@@ -787,7 +841,7 @@ export default function MapScreen() {
         <RoundButton icon="layers" size={46} label="Вид карты" onPress={() => setLayers(true)} />
       </View>
 
-      {mapOrigin && !canPop && !layers && !dateSheet && !recent && !fan && !stepMenu && (
+      {mapOrigin && !canPop && !layers && !dateSheet && !recent && !fan && !stepMenu && !historySheet && (
         <GestureDetector gesture={edgeBack}>
           <View
             style={[styles.edgeBack, { top: insets.top + 62, bottom: sheetBottom + (sheet.h || 0) }]}
@@ -798,8 +852,8 @@ export default function MapScreen() {
       )}
 
       {/* «Где я» — справа над шкалой — B1 */}
-      {sheet.h > 0 && (
-        <View style={[styles.locate, { bottom: sheetBottom + sheet.h + 18 }]} pointerEvents="box-none">
+      {sheet.h > 0 && !historySheet && (
+        <View style={[styles.locate, { bottom: sheetBottom + sheet.h + eraBand + 18 }]} pointerEvents="box-none">
           <RoundButton icon="clock" iconColor={D.sun} label="Последние моменты" onPress={() => setRecent(true)} />
           <RoundButton icon="locate" label="Где я" onPress={locateMe} />
         </View>
@@ -828,7 +882,7 @@ export default function MapScreen() {
       )}
       {/* E1 · «Повторить»: там же, где карточка пустого дня — над шкалой */}
       {offline && sheet.h > 0 && (
-        <Animated.View entering={FadeIn} exiting={FadeOut} style={[styles.retryWrap, { bottom: sheetBottom + sheet.h + 74 }]} pointerEvents="box-none">
+        <Animated.View entering={FadeIn} exiting={FadeOut} style={[styles.retryWrap, { bottom: sheetBottom + sheet.h + eraBand + 74 }]} pointerEvents="box-none">
           <Pressable
             onPress={() => {
               setOffline(false);
@@ -845,7 +899,7 @@ export default function MapScreen() {
       )}
 
       {loaded && dayTotal === 0 && !offline && (
-        <Animated.View entering={FadeIn.duration(300)} exiting={FadeOut} style={[styles.empty, { bottom: sheetBottom + sheet.h + 74 }]}>
+        <Animated.View entering={FadeIn.duration(300)} exiting={FadeOut} style={[styles.empty, { bottom: sheetBottom + sheet.h + eraBand + 74 }]}>
           <Text style={styles.emptyTitle}>{emptyRangeTitle[step]}</Text>
           <PillButton title="К последним фото" small onPress={toLatest} icon="arrow" />
         </Animated.View>
@@ -853,7 +907,7 @@ export default function MapScreen() {
 
       {/* B2 · пустой момент: в интервале никого, предлагаем ближайший с фото */}
       {loaded && !offline && dayTotal > 0 && clockStep && nearest && settled === index && (
-        <Animated.View key={index} entering={FadeIn.duration(250)} exiting={FadeOut.duration(150)} style={[styles.b2, { bottom: sheetBottom + sheet.h + 74 }]}>
+        <Animated.View key={index} entering={FadeIn.duration(250)} exiting={FadeOut.duration(150)} style={[styles.b2, { bottom: sheetBottom + sheet.h + eraBand + 74 }]}>
           <View style={styles.b2Head}>
             <Icon name="clock" size={26} color={D.sun} />
             <Text style={styles.b2Title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
@@ -871,6 +925,16 @@ export default function MapScreen() {
             <Icon name="arrow" size={16} color={D.white} />
           </Pressable>
         </Animated.View>
+      )}
+
+      {/* Чипы эпох — над шкалой, только при включённой «Истории» */}
+      {historyOn && sheet.h > 0 && (
+        <View
+          pointerEvents="box-none"
+          style={[styles.eraWrap, { bottom: sheetBottom + sheet.h }, wideInset != null && { left: wideInset, right: wideInset }]}
+        >
+          <EraChips selected={historyEras} onChange={setHistoryEras} />
+        </View>
       )}
 
       {/* Карточка шкалы времени: полная (S1), компактная (S2) или одна строка (S3) */}
@@ -1037,6 +1101,21 @@ export default function MapScreen() {
                 </Pressable>
               ))}
             </View>
+            <Pressable
+              onPress={() => toggleHistory(!historyOn)}
+              style={styles.historyRow}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: historyOn }}
+              accessibilityLabel="История"
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.historyTitle}>История</Text>
+                <Text style={styles.historySub}>Архивные фото Петербурга</Text>
+              </View>
+              <View style={[styles.switchTrack, historyOn && styles.switchTrackOn]}>
+                <View style={[styles.switchThumb, historyOn && styles.switchThumbOn]} />
+              </View>
+            </Pressable>
           </Animated.View>
         </Animated.View>
       )}
@@ -1070,6 +1149,10 @@ export default function MapScreen() {
             goTo(at);
           }}
         />
+      )}
+
+      {historySheet && (
+        <HistorySheet itemIds={historySheet.item_ids.length ? historySheet.item_ids : [historySheet.id]} startId={historySheet.id} onClose={() => setHistorySheet(null)} />
       )}
 
       {fan && (
@@ -1175,6 +1258,16 @@ const styles = StyleSheet.create({
   tileOn: { borderWidth: 3, borderColor: D.sun },
   tileText: { fontFamily: F.sans, fontSize: 14, color: D.ink },
   tileTextOn: { fontFamily: F.sansSemi, color: D.ink },
+  eraWrap: { position: 'absolute', left: 12, right: 12, zIndex: 1000, elevation: 30 },
+  historyRow: {
+    minHeight: 56, marginTop: 4, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12,
+  },
+  historyTitle: { fontFamily: F.sansSemi, fontSize: 16, color: D.ink },
+  historySub: { fontFamily: F.sans, fontSize: 13, color: D.ink60 },
+  switchTrack: { width: 48, height: 28, borderRadius: 14, backgroundColor: D.line, padding: 3, justifyContent: 'center' },
+  switchTrackOn: { backgroundColor: D.ink },
+  switchThumb: { width: 22, height: 22, borderRadius: 11, backgroundColor: D.white },
+  switchThumbOn: { alignSelf: 'flex-end' },
   todayChip: { height: 27, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 999, backgroundColor: D.sunSoft },
   todayText: { fontFamily: F.sansSemi, fontSize: 12, color: D.ink },
   timeRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2, marginBottom: 8, marginLeft: -4 },
