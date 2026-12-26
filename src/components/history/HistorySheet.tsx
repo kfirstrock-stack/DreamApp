@@ -145,7 +145,10 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
     }
   };
 
-  const photoH = Math.min(280, Math.round(pageW * 0.72));
+  const landscape = width > height;
+  const photoW = pageW - 48;
+  // Высота кадра задаётся явно: картинка не вылезает из потока и не закрывает текст, пока грузится.
+  const photoH = Math.min(landscape ? 168 : wide ? 280 : 320, Math.round(photoW * (landscape ? 0.42 : 0.68)));
   const attr = current?.attribution_text?.trim() || '';
   const showAuthor = !!current?.author && !attr.includes(current.author);
   const showLicense = !!current?.license && !attr.toLowerCase().includes(current.license.toLowerCase());
@@ -178,13 +181,14 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
             </View>
           ) : (
             <>
-              <View style={{ height: photoH }}>
+              <View style={[styles.pager, { height: photoH }]}>
                 <FlatList
                   ref={listRef}
                   data={items}
                   keyExtractor={(it) => it.id}
                   horizontal
                   pagingEnabled
+                  style={{ width: pageW, height: photoH }}
                   showsHorizontalScrollIndicator={false}
                   onMomentumScrollEnd={onPage}
                   getItemLayout={(_, i) => ({ length: pageW, offset: pageW * i, index: i })}
@@ -193,12 +197,16 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
                     const uri = historyImageUrl(item);
                     return (
                       <View style={{ width: pageW, height: photoH, paddingHorizontal: 24 }}>
-                        <View style={styles.photoFrame}>
+                        <View style={[styles.photoFrame, { width: photoW, height: photoH }]}>
                           {uri ? (
-                            <Image source={{ uri }} style={styles.photo} contentFit="cover" cachePolicy="memory-disk" recyclingKey={item.id} />
-                          ) : (
-                            <View style={[styles.photo, { backgroundColor: D.paper2 }]} />
-                          )}
+                            <Image
+                              source={{ uri }}
+                              style={styles.photo}
+                              contentFit="cover"
+                              cachePolicy="memory-disk"
+                              recyclingKey={item.id}
+                            />
+                          ) : null}
                           <View pointerEvents="none" style={styles.sepia} />
                         </View>
                       </View>
@@ -321,7 +329,8 @@ const styles = StyleSheet.create({
   muted: { fontFamily: F.sans, fontSize: 14, lineHeight: 20, color: D.ink60, textAlign: 'center' },
   retry: { minHeight: 44, paddingHorizontal: 16, justifyContent: 'center' },
   retryText: { fontFamily: F.sansSemi, fontSize: 15, color: D.ink },
-  photoFrame: { flex: 1, borderRadius: 18, overflow: 'hidden', backgroundColor: '#E8D3A8', borderWidth: 3, borderColor: '#E8D3A8' },
+  pager: { width: '100%', overflow: 'hidden' },
+  photoFrame: { borderRadius: 18, overflow: 'hidden', backgroundColor: '#E8D3A8', borderWidth: 3, borderColor: '#E8D3A8' },
   photo: { width: '100%', height: '100%' },
   sepia: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(112, 66, 20, 0.22)' },
   scroll: { flexGrow: 0, flexShrink: 1 },
