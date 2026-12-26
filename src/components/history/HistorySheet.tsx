@@ -27,6 +27,7 @@ import {
   type HistoryAlbum,
   type HistoryItem,
 } from '@/lib/history';
+import { historyCaption } from '@/lib/historyCaption';
 
 type Props = {
   itemIds: string[];
@@ -83,6 +84,7 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
   }, [ids, load, startId]);
 
   const current = items?.[index] ?? null;
+  const caption = current ? historyCaption(current) : null;
 
   useEffect(() => {
     if (!current) {
@@ -215,20 +217,23 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
                 />
               </View>
               <ScrollView style={styles.scroll} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-                <Text style={styles.kicker}>
-                  {current?.year_label}
-                  {items.length > 1 ? `  ·  ${index + 1} / ${items.length}` : ''}
-                </Text>
+                {(caption?.showYear || items.length > 1) && (
+                  <Text style={styles.kicker}>
+                    {caption?.showYear ? current?.year_label : ''}
+                    {caption?.showYear && items.length > 1 ? '  ·  ' : ''}
+                    {items.length > 1 ? `${index + 1} / ${items.length}` : ''}
+                  </Text>
+                )}
                 <Text style={styles.title}>{current?.title_ru}</Text>
-                {!!current?.place_name_ru && <Text style={styles.place}>{current.place_name_ru}</Text>}
-                {!!current?.description_ru && (
+                {!!caption?.placeLine && <Text style={styles.place}>{caption.placeLine}</Text>}
+                {!!caption?.description && (
                   <Text style={styles.block} selectable>
-                    {current.description_ru}
+                    {caption.description}
                   </Text>
                 )}
                 {!!current?.place?.history_ru && (
                   <View style={styles.section}>
-                    <Text style={styles.sectionTitle}>История места</Text>
+                    <Text style={styles.sectionTitle}>{caption?.placeHistoryTitle ?? 'История места'}</Text>
                     <Text style={styles.block} selectable>
                       {current.place.history_ru}
                     </Text>
