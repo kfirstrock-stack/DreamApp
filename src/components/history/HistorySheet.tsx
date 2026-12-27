@@ -23,11 +23,14 @@ import {
   fetchHistoryAlbumItemIds,
   fetchHistoryAlbums,
   fetchHistoryItems,
+  historyFullUrl,
   historyImageUrl,
   type HistoryAlbum,
   type HistoryItem,
 } from '@/lib/history';
+import { historyAttributionLine } from '@/lib/historyAttribution';
 import { historyCaption } from '@/lib/historyCaption';
+import { HistoryPhotoViewer } from '@/components/history/HistoryPhotoViewer';
 
 type Props = {
   itemIds: string[];
@@ -53,6 +56,7 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
   const [albums, setAlbums] = useState<HistoryAlbum[]>([]);
   const [albumId, setAlbumId] = useState<string | null>(null);
   const listRef = useRef<FlatList<HistoryItem>>(null);
+  const [viewer, setViewer] = useState(false);
 
   const y = useSharedValue(height);
   const shade = useSharedValue(0);
@@ -127,7 +131,7 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
   const dimStyle = useAnimatedStyle(() => ({ opacity: shade.value }));
 
   const onPage = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const i = Math.round(e.nativeEvent.contentOffset.x / pageW);
+    const i = Math.round(e.nativeEvent.contentOffset.x / photoW);
     if (i !== index && i >= 0 && i < (items?.length ?? 0)) setIndex(i);
   };
 
@@ -149,11 +153,11 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
 
   const landscape = width > height;
   const photoW = pageW - 48;
-  // Высота кадра задаётся явно: картинка не вылезает из потока и не закрывает текст, пока грузится.
-  const photoH = Math.min(landscape ? 168 : wide ? 280 : 320, Math.round(photoW * (landscape ? 0.42 : 0.68)));
-  const attr = current?.attribution_text?.trim() || '';
-  const showAuthor = !!current?.author && !attr.includes(current.author);
-  const showLicense = !!current?.license && !attr.toLowerCase().includes(current.license.toLowerCase());
+  // Кадр одной пропорции: высота шторки не прыгает при листании.
+  const photoH = Math.min(landscape ? 168 : wide ? 280 : 300, Math.round(photoW * 0.75));
+  const sheetH = Math.min(height - insets.top - 24, Math.round(height * (landscape ? 0.92 : 0.86)));
+  const fullUri = current ? historyFullUrl(current) : null;
+  const attrLine = current ? historyAttributionLine(current) : '';
 
   return (
     <View style={styles.wrap}>
@@ -164,7 +168,7 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
         <Animated.View
           style={[
             styles.sheet,
-            { paddingBottom: Math.max(insets.bottom, 16) + 12, maxHeight: height - insets.top - 24 },
+            { paddingBottom: Math.max(insets.bottom, 16) + 12, height: sheetH },
             wide && { width: 600, alignSelf: 'center' },
             sheetStyle,
           ]}
@@ -183,35 +187,55 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
             </View>
           ) : (
             <>
-              <View style={[styles.pager, { height: photoH }]}>
+              <View style={[styles.pager, { height: photoH, marginHorizontal: 24 }]}>
                 <FlatList
                   ref={listRef}
                   data={items}
                   keyExtractor={(it) => it.id}
                   horizontal
                   pagingEnabled
-                  style={{ width: pageW, height: photoH }}
+                  snapToInterval={photoW}
+                  decelerationRate="fast"
+                  disableIntervalMomentum
+                  style={{ width: photoW, height: photoH }}
                   showsHorizontalScrollIndicator={false}
+                  onScroll={onPage}
+                  scrollEventThrottle={16}
+                  onScrollEndDrag={onPage}
                   onMomentumScrollEnd={onPage}
-                  getItemLayout={(_, i) => ({ length: pageW, offset: pageW * i, index: i })}
+                  getItemLayout={(_, i) => ({ length: photoW, offset: photoW * i, index: i })}
                   initialScrollIndex={Math.min(index, Math.max(0, items.length - 1))}
                   renderItem={({ item }) => {
                     const uri = historyImageUrl(item);
                     return (
-                      <View style={{ width: pageW, height: photoH, paddingHorizontal: 24 }}>
+                      <Pressable
+                        onPress={() => setViewer(true)}
+                        style={{ width: photoW, height: photoH }}
+                        accessibilityRole="imagebutton"
+                        accessibilityLabel="Открыть снимок целиком"
+                      >
                         <View style={[styles.photoFrame, { width: photoW, height: photoH }]}>
                           {uri ? (
-                            <Image
-                              source={{ uri }}
-                              style={styles.photo}
-                              contentFit="cover"
-                              cachePolicy="memory-disk"
-                              recyclingKey={item.id}
-                            />
+                            <>
+                              <Image
+                                source={{ uri }}
+                                style={styles.photoBlur}
+                                contentFit="cover"
+                                blurRadius={28}
+                                cachePolicy="memory-disk"
+                                recyclingKey={`${item.id}-blur`}
+                              />
+                              <Image
+                                source={{ uri }}
+                                style={styles.photo}
+                                contentFit="contain"
+                                cachePolicy="memory-disk"
+                                recyclingKey={item.id}
+                              />
+                            </>
                           ) : null}
-                          <View pointerEvents="none" style={styles.sepia} />
                         </View>
-                      </View>
+                      </Pressable>
                     );
                   }}
                 />
@@ -286,24 +310,9 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
                   </View>
                 )}
                 <View style={styles.attr}>
-                  {showAuthor && (
+                  {!!attrLine && (
                     <Text style={styles.attrLine} selectable>
-                      Автор: {current?.author}
-                    </Text>
-                  )}
-                  {showLicense && (
-                    <Text style={styles.attrLine} selectable>
-                      Лицензия: {current?.license}
-                    </Text>
-                  )}
-                  {!!attr && (
-                    <Text style={styles.attrLine} selectable>
-                      {attr}
-                    </Text>
-                  )}
-                  {!attr && !showAuthor && !showLicense && (
-                    <Text style={styles.attrLine} selectable>
-                      {[current?.author, current?.license].filter(Boolean).join(', ') || 'Wikimedia Commons'}
+                      {attrLine}
                     </Text>
                   )}
                   <Pressable
@@ -322,6 +331,7 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
           )}
         </Animated.View>
       </GestureDetector>
+      {viewer && fullUri ? <HistoryPhotoViewer uri={fullUri} onClose={() => setViewer(false)} /> : null}
     </View>
   );
 }
@@ -329,19 +339,19 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end', zIndex: 3200, elevation: 55 },
   dim: { backgroundColor: 'rgba(22,19,15,0.45)' },
-  sheet: { backgroundColor: D.paper, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 10 },
+  sheet: { backgroundColor: D.paper, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 10, overflow: 'hidden' },
   wait: { minHeight: 180, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, gap: 16 },
   muted: { fontFamily: F.sans, fontSize: 14, lineHeight: 20, color: D.ink60, textAlign: 'center' },
   retry: { minHeight: 44, paddingHorizontal: 16, justifyContent: 'center' },
   retryText: { fontFamily: F.sansSemi, fontSize: 15, color: D.ink },
-  pager: { width: '100%', overflow: 'hidden' },
-  photoFrame: { borderRadius: 18, overflow: 'hidden', backgroundColor: '#E8D3A8', borderWidth: 3, borderColor: '#E8D3A8' },
+  pager: { marginTop: 12, borderRadius: 18, overflow: 'hidden', backgroundColor: '#E8D3A8' },
+  photoFrame: { overflow: 'hidden', backgroundColor: '#E8D3A8' },
+  photoBlur: { ...StyleSheet.absoluteFill, transform: [{ scale: 1.08 }] },
   photo: { width: '100%', height: '100%' },
-  sepia: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(112, 66, 20, 0.22)' },
-  scroll: { flexGrow: 0, flexShrink: 1 },
-  body: { paddingHorizontal: 24, paddingTop: 14, paddingBottom: 12, gap: 8 },
+  scroll: { flex: 1 },
+  body: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 12, gap: 8 },
   kicker: { fontFamily: F.mono, fontSize: 12, color: D.ink60, letterSpacing: 0.4 },
-  title: { fontFamily: F.serif, fontSize: 24, lineHeight: 30, color: D.ink },
+  title: { fontFamily: F.serif, fontSize: 24, lineHeight: 30, color: D.ink, marginTop: 4 },
   place: { fontFamily: F.sansMedium, fontSize: 14, color: D.ink60 },
   block: { fontFamily: F.sans, fontSize: 15, lineHeight: 22, color: D.ink },
   section: { marginTop: 8, gap: 6 },

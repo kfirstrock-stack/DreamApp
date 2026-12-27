@@ -5,7 +5,7 @@ import { Text } from '@/components/ui/Text';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { D, F } from '@/lib/design';
 import { project, type MapRegion } from '@/lib/geo';
-import type { HistoryPin } from '@/lib/history';
+import { historyThumbUrl, type HistoryPin } from '@/lib/history';
 
 export const HISTORY_PIN = 54;
 const STACK = 58;
@@ -32,6 +32,7 @@ const HistoryMarker = memo(function HistoryMarker({
   id, lat, lon, year_label, title_ru, thumb_url, point_count, item_ids, region, width, height, onPress, ...rest
 }: PinProps) {
   const pin: HistoryPin = { id, lat, lon, year_label, title_ru, thumb_url, point_count, item_ids, ...rest };
+  const thumb = historyThumbUrl(pin);
   const stack = point_count > 1;
   const pos = useAnimatedStyle(() => {
     const p = project(lat, lon, region.value, width, height);
@@ -57,8 +58,8 @@ const HistoryMarker = memo(function HistoryMarker({
           </>
         )}
         <View style={[styles.frame, stack && styles.stackFrame]}>
-          {thumb_url ? (
-            <Image source={{ uri: thumb_url }} style={styles.img} contentFit="cover" cachePolicy="memory-disk" recyclingKey={id} />
+          {thumb ? (
+            <Image source={{ uri: thumb }} style={styles.img} contentFit="cover" cachePolicy="memory-disk" recyclingKey={id} />
           ) : (
             <View style={[styles.img, { backgroundColor: PAPER }]} />
           )}

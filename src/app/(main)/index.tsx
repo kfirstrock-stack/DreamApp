@@ -166,6 +166,7 @@ export default function MapScreen() {
   const [historyOn, setHistoryOn] = useState(false);
   const [historyEras, setHistoryEras] = useState<string[]>([]);
   const [historyPins, setHistoryPins] = useState<HistoryPin[]>([]);
+  const [historyReady, setHistoryReady] = useState(false);
   const [historySheet, setHistorySheet] = useState<HistoryPin | null>(null);
   const [dateSheet, setDateSheet] = useState(false); // B3 · «Когда?»
   const [recent, setRecent] = useState(false); // B1 · «Последние моменты» (12.10)
@@ -454,6 +455,7 @@ export default function MapScreen() {
     if (!on) {
       setHistorySheet(null);
       setHistoryPins([]);
+      setHistoryReady(false);
     }
   };
 
@@ -464,13 +466,21 @@ export default function MapScreen() {
     const eras = historyEras.length ? historyEras : null;
     const b = regionBounds(region, 1.6);
     const cached = cachedHistoryPins(b, eras, HISTORY_LIMIT);
-    if (cached) setHistoryPins(cached);
+    // Смена эпохи сразу убирает маркеры прошлого фильтра.
+    setHistoryPins(cached ?? []);
+    setHistoryReady(!!cached);
     const t = setTimeout(async () => {
       try {
         const list = await fetchHistoryInView(b, eras, HISTORY_LIMIT);
-        if (!cancelled) setHistoryPins(list);
+        if (!cancelled) {
+          setHistoryPins(list);
+          setHistoryReady(true);
+        }
       } catch {
-        if (!cancelled && !cached) setHistoryPins([]);
+        if (!cancelled && !cached) {
+          setHistoryPins([]);
+          setHistoryReady(true);
+        }
       }
     }, cached ? 400 : 180);
     return () => {
@@ -763,7 +773,7 @@ export default function MapScreen() {
   const isToday = isCurrentRange(step, start);
   const clockStep = step === '15m' || step === 'hour';
   const sheetBottom = Math.max(insets.bottom, 12) + TAB_BAR_SPACE;
-  const eraBand = historyOn ? 52 : 0;
+  const eraBand = historyOn ? 84 : 0;
   // iPad: поиск и карточка времени не шире 600 pt, по центру (QA 23.11)
   const wide = size.w > 632;
   const wideInset = wide ? (size.w - 600) / 2 : null;
@@ -814,7 +824,7 @@ export default function MapScreen() {
         </View>
       )}
       {size.w > 0 && (
-        <View style={[StyleSheet.absoluteFill, { zIndex: 2 }, offline && { opacity: 0.55 }]} pointerEvents="box-none">
+        <View style={[StyleSheet.absoluteFill, { zIndex: 20, elevation: 20 }, offline && { opacity: 0.55 }]} pointerEvents="box-none">
           <MomentLayer pins={pins} region={regionSV} width={size.w} height={size.h} now={now} onPress={onPinPress} />
         </View>
       )}
@@ -929,11 +939,23 @@ export default function MapScreen() {
 
       {/* Чипы эпох — над шкалой, только при включённой «Истории» */}
       {historyOn && sheet.h > 0 && (
-        <View
+        <Animated.View
           pointerEvents="box-none"
-          style={[styles.eraWrap, { bottom: sheetBottom + sheet.h }, wideInset != null && { left: wideInset, right: wideInset }]}
+          style={[
+            styles.eraWrap,
+            { bottom: sheetBottom + sheet.h + 28 },
+            wideInset != null && { left: wideInset, right: wideInset },
+            sheetDragStyle,
+          ]}
         >
           <EraChips selected={historyEras} onChange={setHistoryEras} />
+        </Animated.View>
+      )}
+      {historyOn && historyReady && historyPins.length === 0 && !historySheet && (
+        <View pointerEvents="none" style={[styles.historyEmpty, { bottom: sheetBottom + sheet.h + eraBand + 18 }]}>
+          <Text style={styles.historyEmptyText}>
+            {historyEras.length ? 'В этой эпохе здесь нет архивных снимков' : 'Здесь нет архивных снимков'}
+          </Text>
         </View>
       )}
 
@@ -1259,6 +1281,11 @@ const styles = StyleSheet.create({
   tileText: { fontFamily: F.sans, fontSize: 14, color: D.ink },
   tileTextOn: { fontFamily: F.sansSemi, color: D.ink },
   eraWrap: { position: 'absolute', left: 12, right: 12, zIndex: 1000, elevation: 30 },
+  historyEmpty: { position: 'absolute', left: 24, right: 24, alignItems: 'center', zIndex: 900 },
+  historyEmptyText: {
+    fontFamily: F.sansMedium, fontSize: 14, color: D.ink, backgroundColor: D.white, overflow: 'hidden',
+    paddingHorizontal: 14, paddingVertical: 10, borderRadius: 16, textAlign: 'center',
+  },
   historyRow: {
     minHeight: 56, marginTop: 4, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12,
   },

@@ -58,8 +58,8 @@ const Bar = memo(function Bar({ i, h, w, x, off }: { i: number; h: number; w: nu
 function Tick({ i, label, x, off, center, innerW }: { i: number; label: string; x: SharedValue<number>; off: SharedValue<number>; center: number; innerW: number }) {
   const style = useAnimatedStyle(() => {
     const pos = center - ITEM / 2 - x.value - off.value * ITEM + i * ITEM + ITEM / 2;
-    const fits = pos - 20 >= 0 && pos + 20 <= innerW;
-    return { left: i * ITEM + ITEM / 2 - 20, opacity: fits ? 1 : 0 };
+    const fits = pos - 32 >= 0 && pos + 32 <= innerW;
+    return { left: i * ITEM + ITEM / 2 - 24, opacity: fits ? 1 : 0 };
   });
   return (
     <Animated.Text maxFontSizeMultiplier={1.3} style={[styles.tick, style]}>
@@ -85,7 +85,9 @@ export const TimeScrubber = memo(function TimeScrubber({
   const H = compact ? 24 : H_FULL;
   const BUCKETS = counts.length;
   const { width } = useWindowDimensions();
-  const innerW = width - sidePadding * 2 - INSET * 2; // B1: шкала с отступом 20 от краёв карточки
+  const [trackW, setTrackW] = useState(0);
+  // На iPad карточка уже экрана: ширину берём с самой шкалы, иначе крайняя подпись обрезается.
+  const innerW = trackW > 0 ? trackW : width - sidePadding * 2 - INSET * 2;
   const center = innerW / 2;
   const minX = -offset * ITEM; // начало предыдущего диапазона
   const maxX = (BUCKETS - offset - 1) * ITEM; // конец следующего (или текущего, если следующий в будущем)
@@ -243,7 +245,13 @@ export const TimeScrubber = memo(function TimeScrubber({
         }}
       >
         {header}
-        <View style={[styles.wrap, { height: compact ? H + 10 : H + 28 }]} onLayout={(e) => (barsTop.value = e.nativeEvent.layout.y)}>
+        <View
+          style={[styles.wrap, { height: compact ? H + 10 : H + 28 }]}
+          onLayout={(e) => {
+            barsTop.value = e.nativeEvent.layout.y;
+            setTrackW(e.nativeEvent.layout.width);
+          }}
+        >
           {/* T2 · «окно интервала»: мягкая капсула под выбранным столбиком, на всю высоту шкалы */}
           <View pointerEvents="none" style={[styles.window, { top: 6 + H - maxH - 6, height: maxH + 9, width: compact ? 11 : 13, borderRadius: compact ? 5.5 : 6.5, left: center - (compact ? 5.5 : 6.5) }]} />
           <Animated.View style={[styles.content, { width: BUCKETS * ITEM }, rowStyle]}>
@@ -276,5 +284,5 @@ const styles = StyleSheet.create({
   slot: { width: ITEM, alignItems: 'center', justifyContent: 'flex-end' },
   bar: { transformOrigin: 'bottom' },
   ticks: { height: 20, marginTop: 6 },
-  tick: { position: 'absolute', width: 40, textAlign: 'center', fontFamily: F.mono, fontSize: 12, color: D.ink60 },
+  tick: { position: 'absolute', width: 48, textAlign: 'center', fontFamily: F.mono, fontSize: 12, color: D.ink60 },
 });

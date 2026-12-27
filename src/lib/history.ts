@@ -29,6 +29,7 @@ export type HistoryPin = {
   era: string | null;
   title_ru: string;
   thumb_url: string | null;
+  image_url: string | null;
   place_key: string | null;
   place_name_ru: string | null;
   event_key: string | null;
@@ -83,7 +84,9 @@ export type HistoryItem = {
   lat: number;
   lon: number;
   thumb_url: string | null;
+  image_url: string | null;
   original_url: string | null;
+  hidden: boolean;
   source_page_url: string | null;
   width: number | null;
   height: number | null;
@@ -106,6 +109,40 @@ const pinKey = (b: Bounds, eras: string[] | null, limit: number) =>
 
 const ITEM_SELECT =
   'id,place_key,event_key,place_name_ru,title_ru,description_ru,year,year_from,year_to,year_label,era,lat,lon,thumb_url,original_url,source_page_url,width,height,author,license,attribution_text';
+const ITEM_SELECT_HIDDEN = `${ITEM_SELECT},hidden`;
+const ITEM_SELECT_NEW = `${ITEM_SELECT_HIDDEN},image_url`;
+
+/** Годы эпохи — запасной фильтр, если RPC ещё не отсёк чужие снимки. */
+const ERA_YEARS: Record<string, readonly [number, number]> = {
+  'Империя до 1917': [1, 1916],
+  'Революция и 1920-е': [1917, 1929],
+  '1930-е': [1930, 1939],
+  'Блокада 1941–1944': [1941, 1944],
+  'Послевоенный Ленинград': [1945, 1959],
+  '1960–80-е': [1960, 1989],
+  '1990-е': [1990, 1999],
+  '2000-е': [2000, 2009],
+  '2010-е': [2010, 2019],
+  '2020-е': [2020, 2100],
+};
+
+export function eraYearRange(eras: string[] | null): { from: number | null; to: number | null } {
+  if (!eras?.length) return { from: null, to: null };
+  let from = Infinity;
+  let to = -Infinity;
+  for (const era of eras) {
+    const span = ERA_YEARS[era];
+    if (!span) continue;
+    from = Math.min(from, span[0]);
+    to = Math.max(to, span[1]);
+  }
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return { from: null, to: null };
+  return { from, to };
+}
+
+function missingColumn(error: { message?: string } | null, column: string) {
+  return !!error?.message && error.message.includes(column);
+}
 
 function asIds(value: unknown): string[] {
   if (Array.isArray(value)) return value.map(String);
@@ -124,6 +161,7 @@ function flattenPin(row: Record<string, unknown>): HistoryPin {
     era: row.era == null ? null : String(row.era),
     title_ru: String(row.title_ru ?? ''),
     thumb_url: row.thumb_url == null ? null : String(row.thumb_url),
+    image_url: row.image_url == null ? null : String(row.image_url),
     place_key: row.place_key == null ? null : String(row.place_key),
     place_name_ru: row.place_name_ru == null ? null : String(row.place_name_ru),
     event_key: row.event_key == null ? null : String(row.event_key),
@@ -138,19 +176,23 @@ export async function fetchHistoryInView(b: Bounds, eras: string[] | null = null
   const key = pinKey(b, eras, limit);
   const hit = pinCache.get(key);
   if (hit) return hit;
+  const years = eraYearRange(eras);
   const { data, error } = await supabase.rpc('history_in_view', {
     min_lat: b.minLat,
     min_lng: b.minLng,
     max_lat: b.maxLat,
     max_lng: b.maxLng,
-    p_year_from: null,
-    p_year_to: null,
+    p_year_from: years.from,
+    p_year_to: years.to,
     p_eras: eras && eras.length ? eras : null,
     max_rows: limit,
     p_grouped: true,
   });
   if (error) throw error;
-  const list = ((data ?? []) as Record<string, unknown>[]).map(flattenPin);
+  const selected = eras && eras.length ? new Set(eras) : null;
+  const list = ((data ?? []) as Record<string, unknown>[])
+    .map(flattenPin)
+    .filter((pin) => !selected || (pin.era != null && selected.has(pin.era)));
   pinCache.set(key, list);
   return list;
 }
@@ -210,9 +252,35 @@ export async function fetchHistoryItems(ids: string[]): Promise<HistoryItem[]> {
   if (!ids.length) return [];
   const missing = ids.filter((id) => !itemCache.has(id));
   if (missing.length) {
-    const { data, error } = await supabase.from('history_items').select(ITEM_SELECT).in('id', missing);
+    let data: unknown[] | null = null;
+    let error: { message?: string } | null = null;
+    const fresh = await supabase.from('history_items').select(ITEM_SELECT_NEW).in('id', missing).eq('hidden', false);
+    if (fresh.error && missingColumn(fresh.error, 'image_url')) {
+      const withHidden = await supabase.from('history_items').select(ITEM_SELECT_HIDDEN).in('id', missing).eq('hidden', false);
+      if (withHidden.error && missingColumn(withHidden.error, 'hidden')) {
+        const legacy = await supabase.from('history_items').select(ITEM_SELECT).in('id', missing);
+        data = legacy.data;
+        error = legacy.error;
+      } else {
+        data = withHidden.data;
+        error = withHidden.error;
+      }
+    } else if (fresh.error && missingColumn(fresh.error, 'hidden')) {
+      const legacy = await supabase.from('history_items').select(ITEM_SELECT).in('id', missing);
+      data = legacy.data;
+      error = legacy.error;
+    } else {
+      data = fresh.data;
+      error = fresh.error;
+    }
     if (error) throw error;
-    const rows = (data ?? []) as Omit<HistoryItem, 'place' | 'event'>[];
+    const rows = ((data ?? []) as Record<string, unknown>[])
+      .filter((row) => row.hidden !== true)
+      .map((row) => ({
+        ...(row as Omit<HistoryItem, 'place' | 'event'>),
+        image_url: row.image_url == null ? null : String(row.image_url),
+        hidden: row.hidden === true,
+      }));
     const places = await fetchPlaces([...new Set(rows.map((r) => r.place_key).filter((k): k is string => !!k))]);
     const events = await fetchEvents([...new Set(rows.map((r) => r.event_key).filter((k): k is string => !!k))]);
     for (const row of rows) attach(row, places, events);
@@ -258,10 +326,32 @@ export async function fetchHistoryAlbumItemIds(albumId: string): Promise<string[
   const { data, error } = await supabase.from('history_album_items').select('item_id,position').eq('album_id', albumId).order('position');
   if (error) throw error;
   const ids = ((data ?? []) as { item_id: string }[]).map((r) => r.item_id);
-  albumItemsCache.set(albumId, ids);
-  return ids;
+  const visible = await visibleHistoryIds(ids);
+  albumItemsCache.set(albumId, visible);
+  return visible;
 }
 
-export function historyImageUrl(item: { original_url?: string | null; thumb_url?: string | null }) {
-  return item.original_url || item.thumb_url || null;
+/** Прямой запрос снимков: скрытые не показываем, если колонка hidden уже есть. */
+async function visibleHistoryIds(ids: string[]): Promise<string[]> {
+  if (!ids.length) return [];
+  const fresh = await supabase.from('history_items').select('id,hidden').in('id', ids).eq('hidden', false);
+  if (fresh.error && missingColumn(fresh.error, 'hidden')) return ids;
+  if (fresh.error) throw fresh.error;
+  const ok = new Set(((fresh.data ?? []) as { id: string }[]).map((r) => r.id));
+  return ids.filter((id) => ok.has(id));
+}
+
+/** Маркер: маленький Storage-thumb, иначе прежний адрес. */
+export function historyThumbUrl(item: { thumb_url?: string | null; image_url?: string | null; original_url?: string | null }) {
+  return item.thumb_url || item.image_url || item.original_url || null;
+}
+
+/** Шторка: ~800 px, иначе прежний полный или thumb. */
+export function historyImageUrl(item: { image_url?: string | null; original_url?: string | null; thumb_url?: string | null }) {
+  return item.image_url || item.original_url || item.thumb_url || null;
+}
+
+/** Полный экран: оригинал, иначе image_url. */
+export function historyFullUrl(item: { original_url?: string | null; image_url?: string | null; thumb_url?: string | null }) {
+  return item.original_url || item.image_url || item.thumb_url || null;
 }
