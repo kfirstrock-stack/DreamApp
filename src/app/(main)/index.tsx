@@ -843,7 +843,15 @@ export default function MapScreen() {
       {/* E1: без сети сохранённые снимки приглушены */}
       {size.w > 0 && historyOn && (
         <View style={[StyleSheet.absoluteFill, { zIndex: 1 }, offline && { opacity: 0.55 }]} pointerEvents="box-none">
-          <HistoryLayer pins={historyPins} region={regionSV} width={size.w} height={size.h} onPress={setHistorySheet} />
+          <HistoryLayer
+            pins={historyPins}
+            region={regionSV}
+            longitudeDelta={region.longitudeDelta}
+            width={size.w}
+            height={size.h}
+            onPress={setHistorySheet}
+            onCluster={(lat, lon) => flyTo(lat, lon, Math.max(0.02, region.longitudeDelta * 0.42))}
+          />
         </View>
       )}
       {size.w > 0 && (
