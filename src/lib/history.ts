@@ -385,11 +385,10 @@ export function historyOriginalUrls(item: HistoryUrls, size: 'thumb' | 'sheet' |
   if (size === 'sheet') pushUrl(urls, wikimediaThumb(item.original_url, 960));
   pushUrl(urls, item.original_url);
   if (size === 'full' && isOrigCopy(item.image_url)) pushUrl(urls, item.image_url);
-  // Запасной адрес, если оригинал не открылся. Раскрашенная Storage-копия — только если других нет.
-  if (!item.original_url) {
-    pushUrl(urls, size === 'thumb' ? item.thumb_url : item.image_url);
-    pushUrl(urls, item.thumb_url);
-  }
+  // Если оригинал не открылся, показываем запасную копию, чтобы снимок не пропал.
+  pushUrl(urls, size === 'thumb' ? item.thumb_url : item.image_url);
+  pushUrl(urls, item.image_url);
+  pushUrl(urls, item.thumb_url);
   return urls;
 }
 
