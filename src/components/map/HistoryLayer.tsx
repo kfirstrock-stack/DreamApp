@@ -227,18 +227,12 @@ function SpiderThumb({
 /** Архивные маркеры поверх карты: сепия, год, стопка. Позиции считает project(), как у MomentLayer. */
 export function HistoryLayer({ pins, region, longitudeDelta, width, height, onPress, onCluster }: Props) {
   const shown = useMemo(() => clusterPins(pins, longitudeDelta), [pins, longitudeDelta]);
-  const [spider, setSpider] = useState<{ pin: HistoryPin; items: HistoryItem[] } | null>(null);
+  const [spider, setSpider] = useState<{ pin: HistoryPin; items: HistoryItem[]; delta: number } | null>(null);
+  const spiderOpen =
+    spider && spider.delta === longitudeDelta && pins.some((pin) => pin.id === spider.pin.id) ? spider : null;
 
   useEffect(() => {
     prefetchHistoryUrls(pins.slice(0, 80).flatMap((p) => historyOriginalUrls(p, 'thumb').slice(0, 1)));
-  }, [pins]);
-
-  useEffect(() => {
-    setSpider(null);
-  }, [longitudeDelta]);
-
-  useEffect(() => {
-    setSpider((cur) => (cur && pins.some((pin) => pin.id === cur.pin.id) ? cur : null));
   }, [pins]);
 
   const openPin = (pin: HistoryPin) => {
@@ -249,7 +243,10 @@ export function HistoryLayer({ pins, region, longitudeDelta, width, height, onPr
     fetchHistoryItems(pin.item_ids)
       .then((items) => {
         if (items.length <= 1) onPress(pin);
-        else setSpider({ pin, items });
+        else {
+          prefetchHistoryUrls(items.flatMap((item) => historyOriginalUrls(item, 'thumb').slice(0, 1)));
+          setSpider({ pin, items, delta: longitudeDelta });
+        }
       })
       .catch(() => onPress(pin));
   };
@@ -270,17 +267,17 @@ export function HistoryLayer({ pins, region, longitudeDelta, width, height, onPr
           <HistoryMarker key={item.id} {...item} region={region} width={width} height={height} onPress={openPin} />
         ),
       )}
-      {spider ? (
+      {spiderOpen ? (
         <Spider
-          pin={spider.pin}
-          items={spider.items}
+          pin={spiderOpen.pin}
+          items={spiderOpen.items}
           region={region}
           width={width}
           height={height}
           onClose={() => setSpider(null)}
           onPick={(picked) => {
             setSpider(null);
-            onPress({ ...spider.pin, id: picked.id });
+            onPress({ ...spiderOpen.pin, id: picked.id });
           }}
         />
       ) : null}

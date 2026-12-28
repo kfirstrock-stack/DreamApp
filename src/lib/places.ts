@@ -89,7 +89,17 @@ const osmRank = (value: string) => (value === 'city' || value === 'town' ? 0 : v
 
 async function photonSearch(q: string, near: { lat: number; lng: number }, signal: AbortSignal): Promise<Place[]> {
   const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${near.lat}&lon=${near.lng}&limit=8`;
-  const res = await fetch(url, { signal, headers: { Accept: 'application/json' } });
+  const ctrl = new AbortController();
+  const stop = () => ctrl.abort();
+  signal.addEventListener('abort', stop);
+  const timer = setTimeout(stop, 2200);
+  let res: Response;
+  try {
+    res = await fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
+  }
   if (!res.ok) return [];
   const json = await res.json();
   const ranked: { rank: number; place: Place }[] = [];
