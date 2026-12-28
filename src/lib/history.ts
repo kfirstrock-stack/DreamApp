@@ -357,8 +357,6 @@ type HistoryUrls = {
 };
 
 const ORIG_COPY = '/storage/v1/object/public/history/orig/';
-const COLOR_COPY = '/storage/v1/object/public/history/color/';
-const STORAGE_COPY = '/storage/v1/object/public/history/';
 
 function pushUrl(list: string[], url?: string | null) {
   if (url && !list.includes(url)) list.push(url);
@@ -392,19 +390,10 @@ export function historyOriginalUrls(item: HistoryUrls, size: 'thumb' | 'sheet' |
   return urls;
 }
 
-/** Раскраска: отдельный color_url, иначе текущая Storage-копия, пока оригинал лежит в original_url. */
-export function historyColorUrls(item: HistoryUrls, size: 'sheet' | 'full'): string[] {
+/** Раскраска только из отдельного color_url. Старые Storage-копии бывают обрезаны и для кнопки не годятся. */
+export function historyColorUrls(item: HistoryUrls, _size: 'sheet' | 'full'): string[] {
   const urls: string[] = [];
   pushUrl(urls, item.color_url);
-  if (urls.length) {
-    if (size === 'sheet') pushUrl(urls, item.color_url);
-    return urls;
-  }
-  const stored = item.image_url || item.thumb_url;
-  if (stored && stored.includes(STORAGE_COPY) && !stored.includes(ORIG_COPY) && !stored.includes(COLOR_COPY) && item.original_url && stored !== item.original_url) {
-    pushUrl(urls, size === 'full' ? item.image_url || item.thumb_url : item.image_url || item.thumb_url);
-    pushUrl(urls, item.thumb_url);
-  }
   return urls;
 }
 

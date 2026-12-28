@@ -68,14 +68,11 @@ function ZoomPage({
         saved.value = scale.value;
         scheduleOnRN(onZoom, scale.value > 1.05);
       });
-    const pan = Gesture.Pan()
+    const dismissPan = Gesture.Pan()
+      .activeOffsetY([-18, 18])
+      .failOffsetX([-22, 22])
       .onUpdate((e) => {
-        if (saved.value > 1.05) {
-          tx.value = stx.value + e.translationX;
-          ty.value = sty.value + e.translationY;
-          return;
-        }
-        dismiss.value = Math.max(0, e.translationY);
+        if (saved.value <= 1.05) dismiss.value = Math.max(0, e.translationY);
       })
       .onEnd((e) => {
         if (saved.value <= 1.05 && (e.translationY > 90 || e.velocityY > 800)) {
@@ -83,18 +80,28 @@ function ZoomPage({
           return;
         }
         dismiss.value = withTiming(0, { duration: 160 });
-        if (saved.value > 1.05) {
-          const mx = (width * (scale.value - 1)) / 2;
-          const my = (height * (scale.value - 1)) / 2;
-          const cx = Math.min(mx, Math.max(-mx, tx.value));
-          const cy = Math.min(my, Math.max(-my, ty.value));
-          tx.value = withTiming(cx, { duration: 160 });
-          ty.value = withTiming(cy, { duration: 160 });
-          stx.value = cx;
-          sty.value = cy;
-        }
       });
-    return Gesture.Simultaneous(pinch, pan);
+    const zoomPan = Gesture.Pan()
+      .manualActivation(true)
+      .onTouchesMove((_e, state) => {
+        if (saved.value > 1.05) state.activate();
+        else state.fail();
+      })
+      .onUpdate((e) => {
+        tx.value = stx.value + e.translationX;
+        ty.value = sty.value + e.translationY;
+      })
+      .onEnd(() => {
+        const mx = (width * (scale.value - 1)) / 2;
+        const my = (height * (scale.value - 1)) / 2;
+        const cx = Math.min(mx, Math.max(-mx, tx.value));
+        const cy = Math.min(my, Math.max(-my, ty.value));
+        tx.value = withTiming(cx, { duration: 160 });
+        ty.value = withTiming(cy, { duration: 160 });
+        stx.value = cx;
+        sty.value = cy;
+      });
+    return Gesture.Simultaneous(pinch, dismissPan, zoomPan);
   }, [height, onClose, onZoom, width]);
 
   const imgStyle = useAnimatedStyle(() => ({
