@@ -30,6 +30,8 @@ export type HistoryPin = {
   title_ru: string;
   thumb_url: string | null;
   image_url: string | null;
+  original_url: string | null;
+  color_url: string | null;
   place_key: string | null;
   place_name_ru: string | null;
   event_key: string | null;
@@ -86,6 +88,7 @@ export type HistoryItem = {
   thumb_url: string | null;
   image_url: string | null;
   original_url: string | null;
+  color_url: string | null;
   hidden: boolean;
   source_page_url: string | null;
   width: number | null;
@@ -110,7 +113,7 @@ const pinKey = (b: Bounds, eras: string[] | null, limit: number) =>
 const ITEM_SELECT =
   'id,place_key,event_key,place_name_ru,title_ru,description_ru,year,year_from,year_to,year_label,era,lat,lon,thumb_url,original_url,source_page_url,width,height,author,license,attribution_text';
 const ITEM_SELECT_HIDDEN = `${ITEM_SELECT},hidden`;
-const ITEM_SELECT_NEW = `${ITEM_SELECT_HIDDEN},image_url`;
+const ITEM_SELECT_NEW = `${ITEM_SELECT_HIDDEN},image_url,color_url`;
 
 /** Годы эпохи — запасной фильтр, если RPC ещё не отсёк чужие снимки. */
 const ERA_YEARS: Record<string, readonly [number, number]> = {
@@ -162,6 +165,8 @@ function flattenPin(row: Record<string, unknown>): HistoryPin {
     title_ru: String(row.title_ru ?? ''),
     thumb_url: row.thumb_url == null ? null : String(row.thumb_url),
     image_url: row.image_url == null ? null : String(row.image_url),
+    original_url: row.original_url == null ? null : String(row.original_url),
+    color_url: row.color_url == null ? null : String(row.color_url),
     place_key: row.place_key == null ? null : String(row.place_key),
     place_name_ru: row.place_name_ru == null ? null : String(row.place_name_ru),
     event_key: row.event_key == null ? null : String(row.event_key),
@@ -190,9 +195,11 @@ export async function fetchHistoryInView(b: Bounds, eras: string[] | null = null
   });
   if (error) throw error;
   const selected = eras && eras.length ? new Set(eras) : null;
-  const list = ((data ?? []) as Record<string, unknown>[])
-    .map(flattenPin)
-    .filter((pin) => !selected || (pin.era != null && selected.has(pin.era)));
+  const list = await attachHistoryOriginals(
+    ((data ?? []) as Record<string, unknown>[])
+      .map(flattenPin)
+      .filter((pin) => !selected || (pin.era != null && selected.has(pin.era))),
+  );
   pinCache.set(key, list);
   return list;
 }
@@ -255,7 +262,7 @@ export async function fetchHistoryItems(ids: string[]): Promise<HistoryItem[]> {
     let data: unknown[] | null = null;
     let error: { message?: string } | null = null;
     const fresh = await supabase.from('history_items').select(ITEM_SELECT_NEW).in('id', missing).eq('hidden', false);
-    if (fresh.error && missingColumn(fresh.error, 'image_url')) {
+    if (fresh.error && (missingColumn(fresh.error, 'image_url') || missingColumn(fresh.error, 'color_url'))) {
       const withHidden = await supabase.from('history_items').select(ITEM_SELECT_HIDDEN).in('id', missing).eq('hidden', false);
       if (withHidden.error && missingColumn(withHidden.error, 'hidden')) {
         const legacy = await supabase.from('history_items').select(ITEM_SELECT).in('id', missing);
@@ -279,6 +286,7 @@ export async function fetchHistoryItems(ids: string[]): Promise<HistoryItem[]> {
       .map((row) => ({
         ...(row as Omit<HistoryItem, 'place' | 'event'>),
         image_url: row.image_url == null ? null : String(row.image_url),
+        color_url: row.color_url == null ? null : String(row.color_url),
         hidden: row.hidden === true,
       }));
     const places = await fetchPlaces([...new Set(rows.map((r) => r.place_key).filter((k): k is string => !!k))]);
@@ -341,17 +349,109 @@ async function visibleHistoryIds(ids: string[]): Promise<string[]> {
   return ids.filter((id) => ok.has(id));
 }
 
-/** Маркер: маленький Storage-thumb, иначе прежний адрес. */
-export function historyThumbUrl(item: { thumb_url?: string | null; image_url?: string | null; original_url?: string | null }) {
-  return item.thumb_url || item.image_url || item.original_url || null;
+type HistoryUrls = {
+  thumb_url?: string | null;
+  image_url?: string | null;
+  original_url?: string | null;
+  color_url?: string | null;
+};
+
+const ORIG_COPY = '/storage/v1/object/public/history/orig/';
+const COLOR_COPY = '/storage/v1/object/public/history/color/';
+const STORAGE_COPY = '/storage/v1/object/public/history/';
+
+function pushUrl(list: string[], url?: string | null) {
+  if (url && !list.includes(url)) list.push(url);
 }
 
-/** Шторка: ~800 px, иначе прежний полный или thumb. */
-export function historyImageUrl(item: { image_url?: string | null; original_url?: string | null; thumb_url?: string | null }) {
-  return item.image_url || item.original_url || item.thumb_url || null;
+function isOrigCopy(url?: string | null) {
+  return !!url && url.includes(ORIG_COPY);
 }
 
-/** Полный экран: оригинал, иначе image_url. */
-export function historyFullUrl(item: { original_url?: string | null; image_url?: string | null; thumb_url?: string | null }) {
-  return item.original_url || item.image_url || item.thumb_url || null;
+/** Уменьшенная копия оригинала на Викискладе. TIFF и SVG так не открываются. */
+export function wikimediaThumb(url: string | null | undefined, width: number): string | null {
+  if (!url || !url.includes('wikimedia.org')) return null;
+  const file = decodeURIComponent(url.split('/').pop()?.split('?')[0] ?? '');
+  if (!file || /\.(tif|tiff|svg)$/i.test(file)) return null;
+  return `https://commons.wikimedia.org/w/index.php?title=Special:Redirect/file/${encodeURIComponent(file)}&width=${width}`;
+}
+
+/** Оригинал как есть: сначала Storage-копия оригинала, затем сам original_url. Раскраска сюда не входит. */
+export function historyOriginalUrls(item: HistoryUrls, size: 'thumb' | 'sheet' | 'full'): string[] {
+  const urls: string[] = [];
+  if (size === 'thumb' && isOrigCopy(item.thumb_url)) pushUrl(urls, item.thumb_url);
+  if (size !== 'full' && isOrigCopy(item.image_url)) pushUrl(urls, item.image_url);
+  if (size === 'thumb') pushUrl(urls, wikimediaThumb(item.original_url, 320));
+  if (size === 'sheet') pushUrl(urls, wikimediaThumb(item.original_url, 960));
+  pushUrl(urls, item.original_url);
+  if (size === 'full' && isOrigCopy(item.image_url)) pushUrl(urls, item.image_url);
+  // Запасной адрес, если оригинал не открылся. Раскрашенная Storage-копия — только если других нет.
+  if (!item.original_url) {
+    pushUrl(urls, size === 'thumb' ? item.thumb_url : item.image_url);
+    pushUrl(urls, item.thumb_url);
+  }
+  return urls;
+}
+
+/** Раскраска: отдельный color_url, иначе текущая Storage-копия, пока оригинал лежит в original_url. */
+export function historyColorUrls(item: HistoryUrls, size: 'sheet' | 'full'): string[] {
+  const urls: string[] = [];
+  pushUrl(urls, item.color_url);
+  if (urls.length) {
+    if (size === 'sheet') pushUrl(urls, item.color_url);
+    return urls;
+  }
+  const stored = item.image_url || item.thumb_url;
+  if (stored && stored.includes(STORAGE_COPY) && !stored.includes(ORIG_COPY) && !stored.includes(COLOR_COPY) && item.original_url && stored !== item.original_url) {
+    pushUrl(urls, size === 'full' ? item.image_url || item.thumb_url : item.image_url || item.thumb_url);
+    pushUrl(urls, item.thumb_url);
+  }
+  return urls;
+}
+
+export function historyHasColor(item: HistoryUrls) {
+  const color = historyColorUrls(item, 'sheet')[0];
+  const original = historyOriginalUrls(item, 'sheet')[0];
+  return !!color && color !== original;
+}
+
+/** Маркер: миниатюра оригинала. */
+export function historyThumbUrl(item: HistoryUrls) {
+  return historyOriginalUrls(item, 'thumb')[0] ?? null;
+}
+
+/** Шторка: оригинал. */
+export function historyImageUrl(item: HistoryUrls) {
+  return historyOriginalUrls(item, 'sheet')[0] ?? null;
+}
+
+/** Полный экран: оригинал. */
+export function historyFullUrl(item: HistoryUrls) {
+  return historyOriginalUrls(item, 'full')[0] ?? null;
+}
+
+/** Дописать original_url и color_url: RPC маркеров их не отдаёт. */
+export async function attachHistoryOriginals(pins: HistoryPin[]): Promise<HistoryPin[]> {
+  const ids = [...new Set(pins.map((p) => p.id))];
+  if (!ids.length) return pins;
+  const byId = new Map<string, { original_url: string | null; color_url: string | null; thumb_url: string | null; image_url: string | null }>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const chunk = ids.slice(i, i + 200);
+    const { data, error } = await supabase.from('history_items').select('id,original_url,color_url,thumb_url,image_url').in('id', chunk);
+    if (error) throw error;
+    for (const row of (data ?? []) as { id: string; original_url: string | null; color_url: string | null; thumb_url: string | null; image_url: string | null }[]) {
+      byId.set(row.id, row);
+    }
+  }
+  return pins.map((pin) => {
+    const row = byId.get(pin.id);
+    if (!row) return pin;
+    return {
+      ...pin,
+      original_url: row.original_url,
+      color_url: row.color_url,
+      thumb_url: row.thumb_url ?? pin.thumb_url,
+      image_url: row.image_url ?? pin.image_url,
+    };
+  });
 }

@@ -1,11 +1,11 @@
-import { Image } from 'expo-image';
-import { memo } from 'react';
+import { memo, useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { D, F } from '@/lib/design';
 import { project, type MapRegion } from '@/lib/geo';
-import { historyThumbUrl, type HistoryPin } from '@/lib/history';
+import { historyOriginalUrls, type HistoryPin } from '@/lib/history';
+import { HistoryImage, prefetchHistoryUrls } from '@/components/history/HistoryImage';
 
 export const HISTORY_PIN = 54;
 const STACK = 58;
@@ -32,7 +32,7 @@ const HistoryMarker = memo(function HistoryMarker({
   id, lat, lon, year_label, title_ru, thumb_url, point_count, item_ids, region, width, height, onPress, ...rest
 }: PinProps) {
   const pin: HistoryPin = { id, lat, lon, year_label, title_ru, thumb_url, point_count, item_ids, ...rest };
-  const thumb = historyThumbUrl(pin);
+  const thumbs = historyOriginalUrls(pin, 'thumb');
   const stack = point_count > 1;
   const pos = useAnimatedStyle(() => {
     const p = project(lat, lon, region.value, width, height);
@@ -58,8 +58,8 @@ const HistoryMarker = memo(function HistoryMarker({
           </>
         )}
         <View style={[styles.frame, stack && styles.stackFrame]}>
-          {thumb ? (
-            <Image source={{ uri: thumb }} style={styles.img} contentFit="cover" cachePolicy="memory-disk" recyclingKey={id} />
+          {thumbs.length ? (
+            <HistoryImage urls={thumbs} style={styles.img} contentFit="cover" recyclingKey={id} />
           ) : (
             <View style={[styles.img, { backgroundColor: PAPER }]} />
           )}
@@ -84,10 +84,13 @@ const HistoryMarker = memo(function HistoryMarker({
 
 /** Архивные маркеры поверх карты: сепия, год, стопка. Позиции считает project(), как у MomentLayer. */
 export function HistoryLayer({ pins, region, width, height, onPress }: Props) {
+  useEffect(() => {
+    prefetchHistoryUrls(pins.slice(0, 80).flatMap((p) => historyOriginalUrls(p, 'thumb').slice(0, 1)));
+  }, [pins]);
   return (
     <View style={styles.layer} pointerEvents="box-none">
       {pins.map((p) => (
-        <HistoryMarker key={`${p.lat},${p.lon},${p.id}`} {...p} region={region} width={width} height={height} onPress={onPress} />
+        <HistoryMarker key={p.id} {...p} region={region} width={width} height={height} onPress={onPress} />
       ))}
     </View>
   );

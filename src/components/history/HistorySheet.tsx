@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -23,14 +22,16 @@ import {
   fetchHistoryAlbumItemIds,
   fetchHistoryAlbums,
   fetchHistoryItems,
-  historyFullUrl,
-  historyImageUrl,
+  historyColorUrls,
+  historyHasColor,
+  historyOriginalUrls,
   type HistoryAlbum,
   type HistoryItem,
 } from '@/lib/history';
 import { historyAttributionLine } from '@/lib/historyAttribution';
 import { historyCaption } from '@/lib/historyCaption';
 import { HistoryPhotoViewer } from '@/components/history/HistoryPhotoViewer';
+import { HistoryImage, prefetchHistoryUrls } from '@/components/history/HistoryImage';
 
 type Props = {
   itemIds: string[];
@@ -57,6 +58,7 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
   const [albumId, setAlbumId] = useState<string | null>(null);
   const listRef = useRef<FlatList<HistoryItem>>(null);
   const [viewer, setViewer] = useState(false);
+  const [colored, setColored] = useState(false);
 
   const y = useSharedValue(height);
   const shade = useSharedValue(0);
@@ -74,6 +76,7 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
     try {
       const list = await fetchHistoryItems(nextIds);
       setItems(list);
+      prefetchHistoryUrls(list.flatMap((it) => historyOriginalUrls(it, 'sheet').slice(0, 1)));
       const i = Math.max(0, list.findIndex((x) => x.id === (keepId ?? nextIds[0])));
       setIndex(i === -1 ? 0 : i);
       requestAnimationFrame(() => listRef.current?.scrollToIndex({ index: i === -1 ? 0 : i, animated: false }));
@@ -156,8 +159,9 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
   // Кадр одной пропорции: высота шторки не прыгает при листании.
   const photoH = Math.min(landscape ? 168 : wide ? 280 : 300, Math.round(photoW * 0.75));
   const sheetH = Math.min(height - insets.top - 24, Math.round(height * (landscape ? 0.92 : 0.86)));
-  const fullUri = current ? historyFullUrl(current) : null;
   const attrLine = current ? historyAttributionLine(current) : '';
+  const canColor = !!current && historyHasColor(current);
+  const sheetUrls = (item: HistoryItem) => (colored && historyHasColor(item) ? historyColorUrls(item, 'sheet') : historyOriginalUrls(item, 'sheet'));
 
   return (
     <View style={styles.wrap}>
@@ -187,7 +191,7 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
             </View>
           ) : (
             <>
-              <View style={[styles.pager, { height: photoH, marginHorizontal: 24 }]}>
+              <View style={[styles.pager, { height: photoH, marginHorizontal: 24, marginBottom: 24 }]}>
                 <FlatList
                   ref={listRef}
                   data={items}
@@ -206,7 +210,7 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
                   getItemLayout={(_, i) => ({ length: photoW, offset: photoW * i, index: i })}
                   initialScrollIndex={Math.min(index, Math.max(0, items.length - 1))}
                   renderItem={({ item }) => {
-                    const uri = historyImageUrl(item);
+                    const urls = sheetUrls(item);
                     return (
                       <Pressable
                         onPress={() => setViewer(true)}
@@ -215,23 +219,10 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
                         accessibilityLabel="Открыть снимок целиком"
                       >
                         <View style={[styles.photoFrame, { width: photoW, height: photoH }]}>
-                          {uri ? (
+                          {urls.length ? (
                             <>
-                              <Image
-                                source={{ uri }}
-                                style={styles.photoBlur}
-                                contentFit="cover"
-                                blurRadius={28}
-                                cachePolicy="memory-disk"
-                                recyclingKey={`${item.id}-blur`}
-                              />
-                              <Image
-                                source={{ uri }}
-                                style={styles.photo}
-                                contentFit="contain"
-                                cachePolicy="memory-disk"
-                                recyclingKey={item.id}
-                              />
+                              <HistoryImage urls={urls} style={styles.photoBlur} contentFit="cover" blurRadius={28} recyclingKey={`${item.id}-blur`} />
+                              <HistoryImage urls={urls} style={styles.photo} contentFit="contain" recyclingKey={item.id} />
                             </>
                           ) : null}
                         </View>
@@ -239,6 +230,16 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
                     );
                   }}
                 />
+                {canColor ? (
+                  <Pressable
+                    onPress={() => setColored((v) => !v)}
+                    style={styles.colorBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel={colored ? 'Показать оригинал' : 'Раскрасить'}
+                  >
+                    <Text style={styles.colorText}>{colored ? 'Оригинал' : 'Раскрасить'}</Text>
+                  </Pressable>
+                ) : null}
               </View>
               <ScrollView style={styles.scroll} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
                 {(caption?.showYear || items.length > 1) && (
@@ -331,7 +332,24 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
           )}
         </Animated.View>
       </GestureDetector>
-      {viewer && fullUri ? <HistoryPhotoViewer uri={fullUri} onClose={() => setViewer(false)} /> : null}
+      {viewer && items?.length ? (
+        <HistoryPhotoViewer
+          pages={items.map((it) => ({
+            id: it.id,
+            urls: historyOriginalUrls(it, 'full'),
+            colorUrls: historyColorUrls(it, 'full'),
+            canColor: historyHasColor(it),
+          }))}
+          index={index}
+          colored={colored}
+          onToggleColor={() => setColored((v) => !v)}
+          onClose={(next) => {
+            setViewer(false);
+            setIndex(next);
+            requestAnimationFrame(() => listRef.current?.scrollToIndex({ index: next, animated: false }));
+          }}
+        />
+      ) : null}
     </View>
   );
 }
@@ -348,10 +366,21 @@ const styles = StyleSheet.create({
   photoFrame: { overflow: 'hidden', backgroundColor: '#E8D3A8' },
   photoBlur: { ...StyleSheet.absoluteFill, transform: [{ scale: 1.08 }] },
   photo: { width: '100%', height: '100%' },
+  colorBtn: {
+    position: 'absolute',
+    right: 8,
+    bottom: 8,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: 'rgba(244,239,230,0.92)',
+    justifyContent: 'center',
+  },
+  colorText: { fontFamily: F.sansSemi, fontSize: 14, color: D.ink },
   scroll: { flex: 1 },
-  body: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 12, gap: 8 },
+  body: { paddingHorizontal: 24, paddingTop: 0, paddingBottom: 12, gap: 8 },
   kicker: { fontFamily: F.mono, fontSize: 12, color: D.ink60, letterSpacing: 0.4 },
-  title: { fontFamily: F.serif, fontSize: 24, lineHeight: 30, color: D.ink, marginTop: 4 },
+  title: { fontFamily: F.serif, fontSize: 24, lineHeight: 30, color: D.ink },
   place: { fontFamily: F.sansMedium, fontSize: 14, color: D.ink60 },
   block: { fontFamily: F.sans, fontSize: 15, lineHeight: 22, color: D.ink },
   section: { marginTop: 8, gap: 6 },
