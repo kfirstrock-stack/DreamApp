@@ -1,6 +1,7 @@
 /** Подпись автора и лицензии архивного снимка — по-русски, без служебных формул Викисклада. */
 
-const ANON = /умер более\s+\d+\s+лет|not specified|unknown author|anonymous|автор неизвестен|неизвестн/i;
+const ANON =
+  /умер более\s+\d+\s+лет|not specified|unknown author|anonymous|автор неизвестен|неизвестн|photographer is unknown|unknown photographer|unknown photo'?s author|author unknown/i;
 
 export function localizeLicense(license: string | null | undefined): string {
   const raw = (license ?? '').trim();
