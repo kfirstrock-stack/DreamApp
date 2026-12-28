@@ -67,7 +67,8 @@ function useArt(artBottom: number, gap: number) {
   const insets = useSafeAreaInsets();
   const [textTop, setTextTop] = useState<number | null>(null);
   const fit = textTop == null ? 1 : (textTop - gap - insets.top) / (artBottom - 47);
-  const s = Math.min(width / 393, height / 852, fit);
+  const raw = Math.min(width / 393, height / 852) * (width > 700 ? 1.28 : 1);
+  const s = Math.min(raw, fit);
   const dx = (width - 393 * s) / 2;
   const at = (x: number, y: number, w: number, h: number) => ({
     position: 'absolute' as const,
@@ -348,10 +349,21 @@ function A2({ progress, width }: { progress: P; width: number }) {
       <Animated.View style={[at(22, 320, 349, 180), card]}>
         <Image source={ART.a2time} style={StyleSheet.absoluteFill} contentFit="contain" />
       </Animated.View>
+      <Animated.View style={[at(248, 168, 54, 72), map]} pointerEvents="none">
+        <View style={styles.histPin}>
+          <View style={styles.histFrame}>
+            <Image source={ART.a2map} style={styles.histPhoto} contentFit="cover" />
+            <View style={styles.histSepia} />
+          </View>
+          <View style={styles.histChip}>
+            <Text style={styles.histYear}>1860</Text>
+          </View>
+        </View>
+      </Animated.View>
       <TextBlock progress={progress} i={1} width={width} bottom={insets.bottom + 91} onLayout={onText}>
         <Text style={styles.step}>02 / 03</Text>
         <Text style={styles.title}>Выбирайте не только «где», но и «когда»</Text>
-        <Text style={styles.body}>Листайте время с точностью до 15{' '}минут и смотрите, что происходило здесь год или пять лет назад.</Text>
+        <Text style={styles.body}>Листайте время с точностью до 15{' '}минут, а в архиве — на полтора века назад</Text>
       </TextBlock>
     </View>
   );
@@ -416,6 +428,12 @@ const styles = StyleSheet.create({
   step: { fontFamily: F.mono, fontSize: 12, lineHeight: 16, letterSpacing: 0.96, color: D.ink60 },
   title: { marginTop: 10, fontFamily: F.serif, fontSize: 34, lineHeight: 40, color: D.ink },
   body: { marginTop: 12, maxWidth: 320, fontFamily: F.sans, fontSize: 16, lineHeight: 23, color: 'rgba(22,19,15,0.62)' },
+  histPin: { alignItems: 'center' },
+  histFrame: { width: 54, height: 54, borderRadius: 14, borderWidth: 3, borderColor: '#E8D3A8', overflow: 'hidden', backgroundColor: '#E8D3A8' },
+  histPhoto: { width: '100%', height: '100%' },
+  histSepia: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(112, 66, 20, 0.38)' },
+  histChip: { marginTop: 4, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, backgroundColor: '#5A3A1A' },
+  histYear: { fontFamily: F.mono, fontSize: 11, color: '#F4EFE6' },
   privacy: { marginTop: 18, flexDirection: 'row', alignItems: 'center', gap: 10 },
   privacyText: { fontFamily: F.sans, fontSize: 14, color: D.ink60 },
   dotsRow: { position: 'absolute', left: 32, height: 60, justifyContent: 'center' },

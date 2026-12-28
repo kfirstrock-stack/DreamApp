@@ -402,6 +402,10 @@ function CodeStep({ email, onBack, onResend }: { email: string; onBack: () => vo
   const cell = (width - 64 - 6 * (CODE - 1)) / CODE;
 
   useEffect(() => {
+    const t = setTimeout(() => input.current?.focus(), 350);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
     if (left <= 0) return;
     const t = setTimeout(() => setLeft((l) => l - 1), 1000);
     return () => clearTimeout(t);
@@ -429,12 +433,15 @@ function CodeStep({ email, onBack, onResend }: { email: string; onBack: () => vo
     return 'wrong' as const;
   };
 
+  const verifyLock = useRef(false);
   const verify = async (c: string) => {
-    if (lockLeft > 0) return;
+    if (lockLeft > 0 || verifyLock.current) return;
+    verifyLock.current = true;
     setBusy(true);
     setOtpError(null);
     const { data, error } = await supabase.auth.verifyOtp({ email, token: c, type: 'email' });
     if (error || !data.user) {
+      verifyLock.current = false;
       setBusy(false);
       const kind = classifyOtp(error);
       setOtpError(kind);
@@ -445,6 +452,7 @@ function CodeStep({ email, onBack, onResend }: { email: string; onBack: () => vo
       return;
     }
     const { data: p } = await supabase.from('profiles').select('username').eq('id', data.user.id).maybeSingle();
+    verifyLock.current = false;
     setBusy(false);
     if (!p?.username) return router.replace('/profile-setup'); // A6 — только новые пользователи
     await markOnboarded();
