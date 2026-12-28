@@ -24,7 +24,6 @@ import { RollingTime } from '@/components/time/RollingTime';
 import { DateSheet } from '@/components/time/DateSheet';
 import { ScaleGrip, type ScaleMode } from '@/components/time/ScaleGrip';
 import { TimeScrubber } from '@/components/time/TimeScrubber';
-import { PillButton } from '@/components/ui/PillButton';
 import { RoundButton } from '@/components/ui/RoundButton';
 import { SheetGrab } from '@/components/ui/SheetGrab';
 import { TAB_BAR_SPACE, TabBar } from '@/components/ui/TabBar';
@@ -38,10 +37,22 @@ import { project, regionBounds, regionRadiusM, type MapRegion } from '@/lib/geo'
 import { cachedHistoryPins, fetchHistoryInView, type HistoryPin } from '@/lib/history';
 import { fetchLatestIn, fetchPhotosV2, getFreshAdded, getFreshPhotos, onFreshPhotos, settleFreshPhotos } from '@/lib/photos';
 import {
-  STEPS, bigLabel, bucketCount, bucketIndex, bucketStart, clock, emptyRangeTitle, isCurrentRange, momentSuffix, position,
+  STEPS, bigLabel, bucketCount, bucketIndex, bucketStart, clock, isCurrentRange, momentSuffix, position,
   rangeEnd, rangeLabel, rangeStart, shiftRange, ticks, untilLabel, type Step,
 } from '@/lib/timeSteps';
 import type { Photo } from '@/lib/types';
+
+/** Новые точки подменяют старые по id, порядок берём из свежего ответа. */
+function mergeHistoryPins(prev: HistoryPin[], next: HistoryPin[]) {
+  if (!prev.length) return next;
+  const before = new Map(prev.map((p) => [p.id, p]));
+  return next.map((pin) => {
+    const old = before.get(pin.id);
+    if (!old) return pin;
+    if (old.thumb_url === pin.thumb_url && old.original_url === pin.original_url && old.point_count === pin.point_count && old.year_label === pin.year_label) return old;
+    return pin;
+  });
+}
 
 // Выбор шага шкалы и вида карты помним, пока приложение открыто
 let stepPref: Step = '15m';
@@ -167,6 +178,10 @@ export default function MapScreen() {
   const [historyEras, setHistoryEras] = useState<string[]>([]);
   const [historyPins, setHistoryPins] = useState<HistoryPin[]>([]);
   const [historyReady, setHistoryReady] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
+  const historyEraKey = useRef('');
+  const emptyHintShown = useRef('');
+  const [emptyHint, setEmptyHint] = useState(false);
   const [historySheet, setHistorySheet] = useState<HistoryPin | null>(null);
   const [dateSheet, setDateSheet] = useState(false); // B3 · «Когда?»
   const [recent, setRecent] = useState(false); // B1 · «Последние моменты» (12.10)
@@ -434,7 +449,7 @@ export default function MapScreen() {
     useCallback(() => {
       const f = consumeMapFocus();
       if (f) {
-        flyTo(f.lat, f.lng, 0.004);
+        flyTo(f.lat, f.lng, f.lngDelta ?? 0.004);
         if (f.at) goTo(f.at);
       }
       if (firstFocus.current) firstFocus.current = false;
@@ -456,6 +471,7 @@ export default function MapScreen() {
       setHistorySheet(null);
       setHistoryPins([]);
       setHistoryReady(false);
+      setHistoryError(false);
     }
   };
 
@@ -466,28 +482,34 @@ export default function MapScreen() {
     const eras = historyEras.length ? historyEras : null;
     const b = regionBounds(region, 1.6);
     const cached = cachedHistoryPins(b, eras, HISTORY_LIMIT);
-    // Смена эпохи сразу убирает маркеры прошлого фильтра.
-    setHistoryPins(cached ?? []);
+    const eraKey = (eras ?? []).join(',');
+    const eraChanged = historyEraKey.current !== eraKey;
+    historyEraKey.current = eraKey;
+    // Смена эпохи сразу убирает маркеры прошлого фильтра. Сдвиг карты оставляет прежние, пока не придут новые.
+    if (eraChanged) setHistoryPins(cached ?? []);
+    else if (cached) setHistoryPins((prev) => mergeHistoryPins(prev, cached));
     setHistoryReady(!!cached);
+    setHistoryError(false);
     const t = setTimeout(async () => {
       try {
         const list = await fetchHistoryInView(b, eras, HISTORY_LIMIT);
         if (!cancelled) {
-          setHistoryPins(list);
+          setHistoryPins((prev) => (eraChanged ? list : mergeHistoryPins(prev, list)));
           setHistoryReady(true);
+          setHistoryError(false);
         }
       } catch {
-        if (!cancelled && !cached) {
-          setHistoryPins([]);
+        if (!cancelled) {
+          setHistoryError(true);
           setHistoryReady(true);
         }
       }
-    }, cached ? 400 : 180);
+    }, 420);
     return () => {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [historyOn, historyEras, region]);
+  }, [historyOn, historyEras, region, reload]);
 
   // Все фото выбранного диапазона в области (с запасом): из кэша — сразу, с сервера — следом
   useEffect(() => {
@@ -722,18 +744,6 @@ export default function MapScreen() {
     }
   };
 
-  const toLatest = async () => {
-    markUser();
-    // ищем всё шире: рядом, затем по городу
-    let p = await fetchLatestIn(regionBounds(region, 1.5)).catch(() => null);
-    if (!p) p = await fetchLatestIn(regionBounds(region, 30)).catch(() => null);
-    if (p) {
-      flyTo(p.lat, p.lng);
-      goTo(new Date(p.taken_at));
-    }
-    else Alert.alert('Здесь пока нет фото', 'Станьте первым — нажмите «+» внизу.');
-  };
-
   const inWindow = counts[index] ?? 0;
   // запоминаем выбранный момент на мелких шагах — к нему вернёмся с недели или дня
   useEffect(() => {
@@ -770,6 +780,19 @@ export default function MapScreen() {
     return best && bd < r * r ? best : null;
   }, [photos, region]);
   const dayTotal = photos.length;
+  // Пустая подсказка — один раз на выбранный промежуток, около 3 с, и не на каждом сдвиге карты.
+  useEffect(() => {
+    if (historyOn || !loaded || offline || dayTotal !== 0) {
+      setEmptyHint(false);
+      return;
+    }
+    const key = `${step}|${start.getTime()}`;
+    if (emptyHintShown.current === key) return;
+    emptyHintShown.current = key;
+    setEmptyHint(true);
+    const t = setTimeout(() => setEmptyHint(false), 3000);
+    return () => clearTimeout(t);
+  }, [historyOn, loaded, offline, dayTotal, step, start]);
   const isToday = isCurrentRange(step, start);
   const clockStep = step === '15m' || step === 'hour';
   const sheetBottom = Math.max(insets.bottom, 12) + TAB_BAR_SPACE;
@@ -908,10 +931,9 @@ export default function MapScreen() {
         </Animated.View>
       )}
 
-      {loaded && dayTotal === 0 && !offline && (
-        <Animated.View entering={FadeIn.duration(300)} exiting={FadeOut} style={[styles.empty, { bottom: sheetBottom + sheet.h + eraBand + 74 }]}>
-          <Text style={styles.emptyTitle}>{emptyRangeTitle[step]}</Text>
-          <PillButton title="К последним фото" small onPress={toLatest} icon="arrow" />
+      {emptyHint && !historyOn && (
+        <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut} pointerEvents="none" style={[styles.emptyHint, { bottom: sheetBottom + sheet.h + 74 }]}>
+          <Text style={styles.emptyHintText}>В это время фото нет</Text>
         </Animated.View>
       )}
 
@@ -951,7 +973,23 @@ export default function MapScreen() {
           <EraChips selected={historyEras} onChange={setHistoryEras} />
         </Animated.View>
       )}
-      {historyOn && historyReady && historyPins.length === 0 && !historySheet && (
+      {historyOn && historyError && historyPins.length === 0 && !historySheet && (
+        <View style={[styles.historyEmpty, { bottom: sheetBottom + sheet.h + eraBand + 18 }]}>
+          <Text style={styles.historyEmptyText}>Не получилось загрузить архив. Проверьте интернет.</Text>
+          <Pressable
+            onPress={() => {
+              setHistoryError(false);
+              setReload((k) => k + 1);
+            }}
+            style={styles.historyRetry}
+            accessibilityRole="button"
+            accessibilityLabel="Повторить загрузку архива"
+          >
+            <Text style={styles.retryText}>Повторить</Text>
+          </Pressable>
+        </View>
+      )}
+      {historyOn && historyReady && !historyError && historyPins.length === 0 && !historySheet && (
         <View pointerEvents="none" style={[styles.historyEmpty, { bottom: sheetBottom + sheet.h + eraBand + 18 }]}>
           <Text style={styles.historyEmptyText}>
             {historyEras.length ? 'В этой эпохе здесь нет архивных снимков' : 'Здесь нет архивных снимков'}
@@ -1241,6 +1279,12 @@ const styles = StyleSheet.create({
     padding: 16, borderRadius: 20, ...softShadow, zIndex: 1000, elevation: 30,
   },
   emptyTitle: { fontFamily: F.sansSemi, fontSize: 15, color: D.ink },
+  emptyHint: { position: 'absolute', alignSelf: 'center', zIndex: 1000, elevation: 30 },
+  emptyHintText: {
+    fontFamily: F.sansMedium, fontSize: 13, color: D.ink, backgroundColor: D.white, overflow: 'hidden',
+    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14,
+  },
+  historyRetry: { marginTop: 8, minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
   b2: {
     position: 'absolute', left: 32, right: 32, backgroundColor: D.white, borderRadius: 24, padding: 20, paddingTop: 22, gap: 14, zIndex: 1000, elevation: 30,
     shadowColor: '#17120D', shadowOpacity: 0.14, shadowRadius: 30, shadowOffset: { width: 0, height: 10 },
