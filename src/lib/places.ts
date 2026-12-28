@@ -145,6 +145,21 @@ export async function searchPlaces(q: string, near: { lat: number; lng: number }
     list.push(p);
     if (list.length >= 6) break;
   }
+  // Геокодер с устройства может не ответить. Город всё равно должен открываться в своём центре.
+  if (isSpbName(q)) {
+    const city: Place = {
+      key: 'city:spb',
+      name: 'Санкт-Петербург',
+      city: 'Россия',
+      lat: SPB_CENTER.lat,
+      lng: SPB_CENTER.lng,
+      count: null,
+      lngDelta: 0.18,
+    };
+    const rest = list.filter((p) => !isSpbName(p.name));
+    list.length = 0;
+    list.push(city, ...rest);
+  }
   await Promise.all(
     list.map(async (p) => {
       if (p.city == null) p.city = await cityOf(p.lat, p.lng);
@@ -154,7 +169,7 @@ export async function searchPlaces(q: string, near: { lat: number; lng: number }
       }
     }),
   );
-  return list;
+  return list.slice(0, 6);
 }
 
 /** «Популярно сегодня»: места вокруг карты (~30 км), где сегодня больше всего снимали */
