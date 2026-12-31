@@ -12,6 +12,7 @@ export type HistoryViewerPage = {
   urls: string[];
   colorUrls: string[];
   canColor: boolean;
+  story?: string | null;
 };
 
 type Props = {
@@ -26,6 +27,8 @@ type Props = {
 export function HistoryPhotoViewer({ pages, index, colored, onToggleColor, onClose }: Props) {
   const { width, height } = useWindowDimensions();
   const [page, setPage] = useState(Math.min(Math.max(index, 0), Math.max(0, pages.length - 1)));
+  const [storyPage, setStoryPage] = useState<number | null>(null);
+  const storyOpen = storyPage === page;
   const scale = useSharedValue(1);
   const saved = useSharedValue(1);
   const tx = useSharedValue(0);
@@ -120,6 +123,19 @@ export function HistoryPhotoViewer({ pages, index, colored, onToggleColor, onClo
           <HistoryImage urls={urls} style={StyleSheet.absoluteFill} contentFit="contain" recyclingKey={`${current.id}-${colored ? 'c' : 'o'}`} />
         </Animated.View>
       </GestureDetector>
+      {!!current.story && (
+        <Pressable
+          onPress={() => setStoryPage((v) => (v === page ? null : page))}
+          style={styles.story}
+          accessibilityRole="button"
+          accessibilityLabel={storyOpen ? 'Свернуть рассказ о снимке' : 'Показать рассказ о снимке'}
+        >
+          <Text style={styles.storyText} numberOfLines={storyOpen ? 8 : 2}>
+            {current.story}
+          </Text>
+          <Text style={styles.storyMore}>{storyOpen ? 'Свернуть' : 'Ещё'}</Text>
+        </Pressable>
+      )}
       <View pointerEvents="box-none" style={styles.top}>
         <Text style={styles.counter}>
           {page + 1} / {pages.length}
@@ -137,6 +153,9 @@ export function HistoryPhotoViewer({ pages, index, colored, onToggleColor, onClo
 const styles = StyleSheet.create({
   wrap: { ...StyleSheet.absoluteFill, backgroundColor: D.night, zIndex: 40 },
   stage: { flex: 1 },
+  story: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 22, backgroundColor: D.night },
+  storyText: { fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: D.paper },
+  storyMore: { fontFamily: F.sansSemi, fontSize: 14, color: D.paper, marginTop: 4 },
   top: { position: 'absolute', top: 54, left: 20, right: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   counter: { fontFamily: F.mono, fontSize: 14, color: D.paper },
   colorBtn: { minHeight: 44, paddingHorizontal: 14, borderRadius: 999, backgroundColor: 'rgba(244,239,230,0.16)', justifyContent: 'center' },

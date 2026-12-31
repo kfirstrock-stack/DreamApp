@@ -24,6 +24,7 @@ import {
   fetchHistoryItems,
   historyColorUrls,
   historyHasColor,
+  historyForEra,
   historyOriginalUrls,
   type HistoryAlbum,
   type HistoryItem,
@@ -59,6 +60,8 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
   const listRef = useRef<FlatList<HistoryItem>>(null);
   const [viewer, setViewer] = useState(false);
   const [colored, setColored] = useState(false);
+  const [storyOpenId, setStoryOpenId] = useState<string | null>(null);
+  const [placeOpenId, setPlaceOpenId] = useState<string | null>(null);
 
   const y = useSharedValue(height);
   const shade = useSharedValue(0);
@@ -161,6 +164,10 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
   const sheetH = Math.min(height - insets.top - 24, Math.round(height * (landscape ? 0.92 : 0.86)));
   const attrLine = current ? historyAttributionLine(current) : '';
   const canColor = !!current && historyHasColor(current);
+  const placeHistory = historyForEra(current?.place, current?.era);
+  const story = current?.story_ru?.trim() || null;
+  const storyOpen = !!current && storyOpenId === current.id;
+  const placeOpen = !!current && placeOpenId === current.id;
   const sheetUrls = (item: HistoryItem) => (colored && historyHasColor(item) ? historyColorUrls(item, 'sheet') : historyOriginalUrls(item, 'sheet'));
 
   return (
@@ -251,20 +258,35 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
                 )}
                 <Text style={styles.title}>{current?.title_ru}</Text>
                 {!!caption?.placeLine && <Text style={styles.place}>{caption.placeLine}</Text>}
-                {!!caption?.description && (
+                {!!story && (
+                  <Pressable onPress={() => setStoryOpenId((id) => (id === current?.id ? null : current?.id ?? null))} accessibilityRole="button" accessibilityLabel={storyOpen ? 'Свернуть рассказ о снимке' : 'Показать рассказ о снимке'}>
+                    <Text style={styles.block} selectable numberOfLines={storyOpen ? undefined : 3}>
+                      {story}
+                    </Text>
+                    <Text style={styles.more}>{storyOpen ? 'Свернуть' : 'Ещё'}</Text>
+                  </Pressable>
+                )}
+                {!story && !!caption?.description && (
                   <Text style={styles.block} selectable>
                     {caption.description}
                   </Text>
                 )}
-                {!!current?.place?.history_ru && (
+                {!!placeHistory && (
                   <View style={styles.section}>
-                    <Text style={styles.sectionTitle}>{caption?.placeHistoryTitle ?? 'История места'}</Text>
-                    <Text style={styles.block} selectable>
-                      {current.place.history_ru}
+                    <Text style={styles.sectionTitle}>
+                      {caption?.placeHistoryTitle ?? 'История места'}
+                      {current?.era ? ` · ${current.era}` : ''}
                     </Text>
-                    {!!current.place.history_url && (
-                      <Pressable onPress={() => openUrl(current.place?.history_url)} hitSlop={8} style={styles.linkHit}>
-                        <Text style={styles.link}>Википедия · {current.place.history_source ?? 'CC BY-SA'}</Text>
+                    {!!placeHistory.note && <Text style={styles.note}>{placeHistory.note}</Text>}
+                    <Pressable onPress={() => setPlaceOpenId((id) => (id === current?.id ? null : current?.id ?? null))} accessibilityRole="button" accessibilityLabel={placeOpen ? 'Свернуть историю места' : 'Показать историю места'}>
+                      <Text style={styles.block} selectable numberOfLines={placeOpen ? undefined : 4}>
+                        {placeHistory.text}
+                      </Text>
+                      <Text style={styles.more}>{placeOpen ? 'Свернуть' : 'Ещё'}</Text>
+                    </Pressable>
+                    {!!placeHistory.url && (
+                      <Pressable onPress={() => openUrl(placeHistory.url)} hitSlop={8} style={styles.linkHit}>
+                        <Text style={styles.link}>Википедия · {placeHistory.source ?? 'CC BY-SA'}</Text>
                       </Pressable>
                     )}
                   </View>
@@ -339,6 +361,7 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
             urls: historyOriginalUrls(it, 'full'),
             colorUrls: historyColorUrls(it, 'full'),
             canColor: historyHasColor(it),
+            story: it.story_ru,
           }))}
           index={index}
           colored={colored}
@@ -401,4 +424,6 @@ const styles = StyleSheet.create({
   attrLine: { fontFamily: F.sans, fontSize: 13, lineHeight: 18, color: D.ink60 },
   linkHit: { minHeight: 44, justifyContent: 'center' },
   link: { fontFamily: F.sansSemi, fontSize: 14, color: D.sunBtn, textDecorationLine: 'underline' },
+  more: { fontFamily: F.sansSemi, fontSize: 14, color: D.ink, marginTop: 4 },
+  note: { fontFamily: F.sans, fontSize: 13, lineHeight: 18, color: D.ink60 },
 });

@@ -40,12 +40,20 @@ export type HistoryPin = {
   item_ids: string[];
 };
 
+export type HistoryPlaceEra = {
+  era: string;
+  history_ru: string;
+  history_url: string | null;
+  history_source: string | null;
+};
+
 export type HistoryPlace = {
   place_key: string;
   name_ru: string;
   history_ru: string | null;
   history_url: string | null;
   history_source: string | null;
+  eras?: HistoryPlaceEra[];
 };
 
 export type HistoryEvent = {
@@ -98,6 +106,8 @@ export type HistoryItem = {
   attribution_text: string | null;
   place: HistoryPlace | null;
   event: HistoryEvent | null;
+  story_ru: string | null;
+  story_source: string | null;
 };
 
 const pinCache = new Map<string, HistoryPin[]>();
@@ -208,6 +218,22 @@ export function cachedHistoryPins(b: Bounds, eras: string[] | null, limit = 1000
   return pinCache.get(pinKey(b, eras, limit));
 }
 
+async function fetchPlaceEras(keys: string[]): Promise<Map<string, HistoryPlaceEra[]>> {
+  const map = new Map<string, HistoryPlaceEra[]>();
+  if (!keys.length) return map;
+  const { data, error } = await supabase
+    .from('history_place_eras')
+    .select('place_key,era,history_ru,history_url,history_source')
+    .in('place_key', keys);
+  if (error) return map;
+  for (const row of (data ?? []) as (HistoryPlaceEra & { place_key: string })[]) {
+    const list = map.get(row.place_key) ?? [];
+    list.push({ era: row.era, history_ru: row.history_ru, history_url: row.history_url, history_source: row.history_source });
+    map.set(row.place_key, list);
+  }
+  return map;
+}
+
 async function fetchPlaces(keys: string[]): Promise<Map<string, HistoryPlace>> {
   const missing = keys.filter((k) => k && !placeCache.has(k));
   if (missing.length) {
@@ -216,7 +242,10 @@ async function fetchPlaces(keys: string[]): Promise<Map<string, HistoryPlace>> {
       .select('place_key,name_ru,history_ru,history_url,history_source')
       .in('place_key', missing);
     if (error) throw error;
-    for (const row of (data ?? []) as HistoryPlace[]) placeCache.set(row.place_key, row);
+    const eras = await fetchPlaceEras(missing);
+    for (const row of (data ?? []) as HistoryPlace[]) {
+      placeCache.set(row.place_key, { ...row, eras: eras.get(row.place_key) ?? [] });
+    }
   }
   const map = new Map<string, HistoryPlace>();
   for (const k of keys) {
@@ -242,6 +271,47 @@ async function fetchEvents(keys: string[]): Promise<Map<string, HistoryEvent>> {
     if (e) map.set(k, e);
   }
   return map;
+}
+
+async function fetchStories(ids: string[]): Promise<Map<string, { story_ru: string; source_note: string | null }>> {
+  const map = new Map<string, { story_ru: string; source_note: string | null }>();
+  if (!ids.length) return map;
+  const { data, error } = await supabase.from('history_item_stories').select('item_id,story_ru,source_note').in('item_id', ids);
+  if (error) return map;
+  for (const row of (data ?? []) as { item_id: string; story_ru: string; source_note: string | null }[]) {
+    map.set(row.item_id, { story_ru: row.story_ru, source_note: row.source_note });
+  }
+  return map;
+}
+
+/** Текст места для эпохи снимка. Если своего текста нет — ближайшая эпоха и пометка. */
+export function historyForEra(place: HistoryPlace | null | undefined, era: string | null | undefined) {
+  if (!place) return null;
+  const eras = place.eras ?? [];
+  const exact = era ? eras.find((row) => row.era === era) : undefined;
+  if (exact) return { text: exact.history_ru, note: null as string | null, url: exact.history_url, source: exact.history_source };
+  if (era && eras.length) {
+    const order = HISTORY_ERAS as readonly string[];
+    const want = order.indexOf(era);
+    let best = eras[0];
+    let bestDist = Infinity;
+    for (const row of eras) {
+      const at = order.indexOf(row.era);
+      const dist = want < 0 || at < 0 ? 99 : Math.abs(at - want);
+      if (dist < bestDist) {
+        best = row;
+        bestDist = dist;
+      }
+    }
+    return {
+      text: best.history_ru,
+      note: `Для эпохи «${era}» отдельного текста нет. Ниже — сведения о периоде «${best.era}».`,
+      url: best.history_url,
+      source: best.history_source,
+    };
+  }
+  if (!place.history_ru) return null;
+  return { text: place.history_ru, note: null as string | null, url: place.history_url, source: place.history_source };
 }
 
 function attach(row: Omit<HistoryItem, 'place' | 'event'>, places: Map<string, HistoryPlace>, events: Map<string, HistoryEvent>): HistoryItem {
@@ -291,7 +361,12 @@ export async function fetchHistoryItems(ids: string[]): Promise<HistoryItem[]> {
       }));
     const places = await fetchPlaces([...new Set(rows.map((r) => r.place_key).filter((k): k is string => !!k))]);
     const events = await fetchEvents([...new Set(rows.map((r) => r.event_key).filter((k): k is string => !!k))]);
-    for (const row of rows) attach(row, places, events);
+    const stories = await fetchStories(rows.map((r) => String((r as { id: string }).id)));
+    for (const row of rows) {
+      const id = String((row as { id: string }).id);
+      const story = stories.get(id);
+      attach({ ...row, story_ru: story?.story_ru ?? null, story_source: story?.source_note ?? null }, places, events);
+    }
   }
   return ids.map((id) => itemCache.get(id)).filter((x): x is HistoryItem => !!x);
 }
