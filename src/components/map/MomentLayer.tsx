@@ -77,7 +77,9 @@ const MomentPin = memo(function MomentPin({ photo, minutes, active, suppressed, 
           </View>
         )}
         <View style={[styles.chip, stack && { marginTop: 8 }, { backgroundColor: active ? D.sunBtn : D.ink }]}>
-          <Text style={styles.chipText}>{time}</Text>
+          <Text style={styles.chipText} numberOfLines={1}>
+            {time}
+          </Text>
         </View>
       </Pressable>
     </Animated.View>
@@ -98,7 +100,7 @@ export function MomentLayer({ pins, region, width, height, now, onPress }: Props
 const styles = StyleSheet.create({
   layer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  pin: { position: 'absolute', left: 0, top: 0, width: PIN, alignItems: 'center' },
+  pin: { position: 'absolute', left: 0, top: 0, width: PIN, alignItems: 'center', overflow: 'visible' },
   halo: {
     position: 'absolute', width: HALO, height: HALO, borderRadius: HALO / 2, left: PIN / 2 - HALO / 2, top: PIN / 2 - HALO / 2,
     backgroundColor: 'rgba(255,90,54,0.13)', borderWidth: 2, borderStyle: 'dashed', borderColor: 'rgba(255,90,54,0.65)',
@@ -118,6 +120,6 @@ const styles = StyleSheet.create({
     backgroundColor: D.sunBtn, alignItems: 'center', justifyContent: 'center',
   },
   badgeText: { fontFamily: F.mono, fontSize: 11, color: D.white },
-  chip: { alignSelf: 'center', marginTop: 4, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999 },
-  chipText: { fontFamily: F.mono, fontSize: 12, color: D.white },
+  chip: { alignSelf: 'center', marginTop: 4, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, minWidth: 52 },
+  chipText: { fontFamily: F.mono, fontSize: 12, color: D.white, textAlign: 'center' },
 });

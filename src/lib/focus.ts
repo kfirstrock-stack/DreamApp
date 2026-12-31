@@ -2,7 +2,7 @@ import { router, useGlobalSearchParams, usePathname, type Href } from 'expo-rout
 import { useCallback, useSyncExternalStore } from 'react';
 
 // Просьба к карте «перелети сюда» — например, из экрана фото: «Кто ещё был здесь в это время»
-export type FocusRequest = { lat: number; lng: number; at?: Date };
+export type FocusRequest = { lat: number; lng: number; at?: Date; lngDelta?: number };
 
 let pending: FocusRequest | null = null;
 // Откуда открыли карту по ссылке «на карте»: чтобы вернуться в ленту или к снимку

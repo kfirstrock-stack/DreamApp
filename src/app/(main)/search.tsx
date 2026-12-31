@@ -48,9 +48,9 @@ export default function SearchScreen() {
   }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const close = () => router.back();
-  const go = (p: { name: string; lat: number; lng: number }, at?: Date) => {
+  const go = (p: { name: string; lat: number; lng: number; lngDelta?: number }, at?: Date) => {
     saveRecent({ name: p.name, lat: p.lat, lng: p.lng });
-    requestMapFocus({ lat: p.lat, lng: p.lng, at });
+    requestMapFocus({ lat: p.lat, lng: p.lng, at, lngDelta: p.lngDelta });
     router.back();
   };
 

@@ -2,7 +2,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabase';
 
-export type Place = { key: string; name: string; city: string | null; lat: number; lng: number; count: number | null };
+export type Place = { key: string; name: string; city: string | null; lat: number; lng: number; count: number | null; lngDelta?: number };
 export type Recent = { name: string; lat: number; lng: number; at: number };
 export type Popular = { name: string; lat: number; lng: number; count: number; cover: string; takenAt: string };
 
@@ -27,20 +27,105 @@ async function cityOf(lat: number, lng: number) {
   return city;
 }
 
+/** Центр Санкт-Петербурга: поиск города не должен вставать в Финский залив. */
+const SPB_CENTER = { lat: 59.939, lng: 30.3158 };
+const SPB_NAMES = new Set(['санкт-петербург', 'saint petersburg', 'st petersburg', 'st. petersburg', 'петербург', 'ленинград', 'петроград', 'питер']);
+
+const placeNorm = (s: string) => s.trim().toLowerCase().replace(/ё/g, 'е').replace(/\./g, '');
+
+function isSpbName(name: string) {
+  return SPB_NAMES.has(placeNorm(name));
+}
+
+/** Photon отдаёт [lng, lat]. Если широта и долгота перепутаны, для этой долготы широта оказывается около 30. */
+function readLatLng(a: unknown, b: unknown): { lat: number; lng: number } | null {
+  const x = Number(a);
+  const y = Number(b);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  let lng = x;
+  let lat = y;
+  if (Math.abs(lat) > 90 && Math.abs(lng) <= 90) {
+    lat = x;
+    lng = y;
+  } else if (lat > 19 && lat < 42 && lng > 48 && lng < 72) {
+    lat = x;
+    lng = y;
+  }
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat, lng };
+}
+
+/** extent Photon: [minLon, maxLat, maxLon, minLat]. */
+function extentCenter(extent: unknown): { lat: number; lng: number } | null {
+  if (!Array.isArray(extent) || extent.length < 4) return null;
+  const minLon = Number(extent[0]);
+  const maxLat = Number(extent[1]);
+  const maxLon = Number(extent[2]);
+  const minLat = Number(extent[3]);
+  if (![minLon, maxLat, maxLon, minLat].every(Number.isFinite)) return null;
+  return { lat: (maxLat + minLat) / 2, lng: (minLon + maxLon) / 2 };
+}
+
+function insideExtent(lat: number, lng: number, extent: unknown) {
+  if (!Array.isArray(extent) || extent.length < 4) return true;
+  const minLon = Number(extent[0]);
+  const maxLat = Number(extent[1]);
+  const maxLon = Number(extent[2]);
+  const minLat = Number(extent[3]);
+  return lng >= minLon && lng <= maxLon && lat >= minLat && lat <= maxLat;
+}
+
+function cityFocus(name: string, osmValue: string, lat: number, lng: number, extent: unknown): { lat: number; lng: number; lngDelta?: number } {
+  const cityLike = osmValue === 'city' || osmValue === 'town' || osmValue === 'state' || osmValue === 'municipality';
+  if (isSpbName(name) && cityLike) return { ...SPB_CENTER, lngDelta: 0.18 };
+  if (!cityLike) return { lat, lng };
+  const center = extentCenter(extent);
+  if (center && !insideExtent(lat, lng, extent)) return { ...center, lngDelta: 0.12 };
+  if (osmValue === 'state' && center) return { ...center, lngDelta: 0.16 };
+  return { lat, lng, lngDelta: osmValue === 'city' || osmValue === 'town' ? 0.08 : undefined };
+}
+
+const osmRank = (value: string) => (value === 'city' || value === 'town' ? 0 : value === 'municipality' ? 1 : value === 'state' ? 3 : 2);
+
 async function photonSearch(q: string, near: { lat: number; lng: number }, signal: AbortSignal): Promise<Place[]> {
   const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${near.lat}&lon=${near.lng}&limit=8`;
-  const res = await fetch(url, { signal, headers: { Accept: 'application/json' } });
+  const ctrl = new AbortController();
+  const stop = () => ctrl.abort();
+  signal.addEventListener('abort', stop);
+  const timer = setTimeout(stop, 2200);
+  let res: Response;
+  try {
+    res = await fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
+  }
   if (!res.ok) return [];
   const json = await res.json();
-  const out: Place[] = [];
+  const ranked: { rank: number; place: Place }[] = [];
   for (const f of json?.features ?? []) {
     const p = f.properties ?? {};
-    const [lng, lat] = f.geometry?.coordinates ?? [];
-    if (!p.name || typeof lat !== 'number') continue;
-    const city = p.city ?? (p.osm_value === 'city' ? p.state : p.county) ?? p.state ?? null;
-    out.push({ key: `osm:${p.osm_type}${p.osm_id}`, name: p.name, city: city === p.name ? p.country ?? null : city, lat, lng, count: null });
+    const coords = f.geometry?.coordinates ?? [];
+    const parsed = readLatLng(coords[0], coords[1]);
+    if (!p.name || !parsed) continue;
+    const osmValue = String(p.osm_value ?? p.type ?? '');
+    const focus = cityFocus(String(p.name), osmValue, parsed.lat, parsed.lng, p.extent);
+    const city = p.city ?? (osmValue === 'city' || osmValue === 'town' ? p.state : p.county) ?? p.state ?? null;
+    ranked.push({
+      rank: osmRank(osmValue),
+      place: {
+        key: `osm:${p.osm_type}${p.osm_id}`,
+        name: p.name,
+        city: city === p.name ? p.country ?? null : city,
+        lat: focus.lat,
+        lng: focus.lng,
+        count: null,
+        lngDelta: focus.lngDelta,
+      },
+    });
   }
-  return out;
+  ranked.sort((a, b) => a.rank - b.rank);
+  return ranked.map((r) => r.place);
 }
 
 /** Места по запросу: сначала из базы (там, где снимали), затем из геокодера; у каждого — сколько здесь фото */
@@ -53,9 +138,10 @@ export async function searchPlaces(q: string, near: { lat: number; lng: number }
           key: `db:${r.place_name}`,
           name: r.place_name,
           city: null as string | null,
-          lat: r.lat,
-          lng: r.lng,
+          lat: isSpbName(r.place_name) ? SPB_CENTER.lat : r.lat,
+          lng: isSpbName(r.place_name) ? SPB_CENTER.lng : r.lng,
           count: Number(r.photo_count),
+          lngDelta: isSpbName(r.place_name) ? 0.18 : undefined,
         })),
       ),
     photonSearch(q, near, signal).catch(() => [] as Place[]),
@@ -69,6 +155,21 @@ export async function searchPlaces(q: string, near: { lat: number; lng: number }
     list.push(p);
     if (list.length >= 6) break;
   }
+  // Геокодер с устройства может не ответить. Город всё равно должен открываться в своём центре.
+  if (isSpbName(q)) {
+    const city: Place = {
+      key: 'city:spb',
+      name: 'Санкт-Петербург',
+      city: 'Россия',
+      lat: SPB_CENTER.lat,
+      lng: SPB_CENTER.lng,
+      count: null,
+      lngDelta: 0.18,
+    };
+    const rest = list.filter((p) => !isSpbName(p.name));
+    list.length = 0;
+    list.push(city, ...rest);
+  }
   await Promise.all(
     list.map(async (p) => {
       if (p.city == null) p.city = await cityOf(p.lat, p.lng);
@@ -78,7 +179,7 @@ export async function searchPlaces(q: string, near: { lat: number; lng: number }
       }
     }),
   );
-  return list;
+  return list.slice(0, 6);
 }
 
 /** «Популярно сегодня»: места вокруг карты (~30 км), где сегодня больше всего снимали */
