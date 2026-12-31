@@ -108,6 +108,7 @@ export type HistoryItem = {
   event: HistoryEvent | null;
   story_ru: string | null;
   story_source: string | null;
+  story_url: string | null;
 };
 
 const pinCache = new Map<string, HistoryPin[]>();
@@ -273,13 +274,13 @@ async function fetchEvents(keys: string[]): Promise<Map<string, HistoryEvent>> {
   return map;
 }
 
-async function fetchStories(ids: string[]): Promise<Map<string, { story_ru: string; source_note: string | null }>> {
-  const map = new Map<string, { story_ru: string; source_note: string | null }>();
+async function fetchStories(ids: string[]): Promise<Map<string, { story_ru: string; source_note: string | null; story_url: string | null }>> {
+  const map = new Map<string, { story_ru: string; source_note: string | null; story_url: string | null }>();
   if (!ids.length) return map;
-  const { data, error } = await supabase.from('history_item_stories').select('item_id,story_ru,source_note').in('item_id', ids);
+  const { data, error } = await supabase.from('history_item_stories').select('item_id,story_ru,source_note,story_url').in('item_id', ids);
   if (error) return map;
-  for (const row of (data ?? []) as { item_id: string; story_ru: string; source_note: string | null }[]) {
-    map.set(row.item_id, { story_ru: row.story_ru, source_note: row.source_note });
+  for (const row of (data ?? []) as { item_id: string; story_ru: string; source_note: string | null; story_url: string | null }[]) {
+    map.set(row.item_id, { story_ru: row.story_ru, source_note: row.source_note, story_url: row.story_url });
   }
   return map;
 }
@@ -365,7 +366,7 @@ export async function fetchHistoryItems(ids: string[]): Promise<HistoryItem[]> {
     for (const row of rows) {
       const id = String((row as { id: string }).id);
       const story = stories.get(id);
-      attach({ ...row, story_ru: story?.story_ru ?? null, story_source: story?.source_note ?? null }, places, events);
+      attach({ ...row, story_ru: story?.story_ru ?? null, story_source: story?.source_note ?? null, story_url: story?.story_url ?? null }, places, events);
     }
   }
   return ids.map((id) => itemCache.get(id)).filter((x): x is HistoryItem => !!x);

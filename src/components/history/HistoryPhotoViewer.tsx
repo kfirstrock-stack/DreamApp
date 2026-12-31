@@ -13,6 +13,7 @@ export type HistoryViewerPage = {
   colorUrls: string[];
   canColor: boolean;
   story?: string | null;
+  storySource?: string | null;
 };
 
 type Props = {
@@ -134,6 +135,7 @@ export function HistoryPhotoViewer({ pages, index, colored, onToggleColor, onClo
             {current.story}
           </Text>
           <Text style={styles.storyMore}>{storyOpen ? 'Свернуть' : 'Ещё'}</Text>
+          {!!current.storySource && <Text style={styles.storySource}>{current.storySource}</Text>}
         </Pressable>
       )}
       <View pointerEvents="box-none" style={styles.top}>
@@ -156,6 +158,7 @@ const styles = StyleSheet.create({
   story: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 22, backgroundColor: D.night },
   storyText: { fontFamily: F.sans, fontSize: 15, lineHeight: 21, color: D.paper },
   storyMore: { fontFamily: F.sansSemi, fontSize: 14, color: D.paper, marginTop: 4 },
+  storySource: { fontFamily: F.sans, fontSize: 12, lineHeight: 16, color: 'rgba(244,239,230,0.72)', marginTop: 4 },
   top: { position: 'absolute', top: 54, left: 20, right: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   counter: { fontFamily: F.mono, fontSize: 14, color: D.paper },
   colorBtn: { minHeight: 44, paddingHorizontal: 14, borderRadius: 999, backgroundColor: 'rgba(244,239,230,0.16)', justifyContent: 'center' },

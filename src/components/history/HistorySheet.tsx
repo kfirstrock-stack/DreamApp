@@ -266,6 +266,11 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
                     <Text style={styles.more}>{storyOpen ? 'Свернуть' : 'Ещё'}</Text>
                   </Pressable>
                 )}
+                {!!story && !!current?.story_source && (
+                  <Pressable onPress={() => openUrl(current.story_url)} disabled={!current.story_url} hitSlop={8} style={styles.sourceHit}>
+                    <Text style={styles.sourceLine}>{current.story_source}</Text>
+                  </Pressable>
+                )}
                 {!story && !!caption?.description && (
                   <Text style={styles.block} selectable>
                     {caption.description}
@@ -286,7 +291,7 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
                     </Pressable>
                     {!!placeHistory.url && (
                       <Pressable onPress={() => openUrl(placeHistory.url)} hitSlop={8} style={styles.linkHit}>
-                        <Text style={styles.link}>Википедия · {placeHistory.source ?? 'CC BY-SA'}</Text>
+                        <Text style={styles.link}>{placeHistory.source ?? 'Источник'}</Text>
                       </Pressable>
                     )}
                   </View>
@@ -362,6 +367,8 @@ export function HistorySheet({ itemIds, startId, onClose }: Props) {
             colorUrls: historyColorUrls(it, 'full'),
             canColor: historyHasColor(it),
             story: it.story_ru,
+            storySource: it.story_source,
+            storyUrl: it.story_url,
           }))}
           index={index}
           colored={colored}
@@ -426,4 +433,6 @@ const styles = StyleSheet.create({
   link: { fontFamily: F.sansSemi, fontSize: 14, color: D.sunBtn, textDecorationLine: 'underline' },
   more: { fontFamily: F.sansSemi, fontSize: 14, color: D.ink, marginTop: 4 },
   note: { fontFamily: F.sans, fontSize: 13, lineHeight: 18, color: D.ink60 },
+  sourceHit: { minHeight: 44, justifyContent: 'center' },
+  sourceLine: { fontFamily: F.sans, fontSize: 12, lineHeight: 16, color: D.ink60 },
 });
